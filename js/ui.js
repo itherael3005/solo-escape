@@ -1,0 +1,152 @@
+/* 화면. 엔진이 내놓는 장면을 그리고 고른 번호를 돌려준다. */
+(function () {
+  const S = globalThis.SOLO, D = S.DATA;
+  const $app = document.getElementById('app');
+  const Q = new URLSearchParams(location.search);
+  const KMETA = 'solo_meta_v1', KRUN = 'solo_run_v1';
+  let eng = null, setup = { gender: null, pers: null }, meta = loadMeta();
+
+  function loadMeta() {
+    try { const m = JSON.parse(localStorage.getItem(KMETA)); if (m) return m; } catch (e) {}
+    return { plays: 0, wins: 0, fails: {}, endings: {}, ev: {}, tips: [] };
+  }
+  function saveMeta() { try { localStorage.setItem(KMETA, JSON.stringify(meta)); } catch (e) {} }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+  function rng() {
+    if (Q.get('seed')) { let a = +Q.get('seed') || 1; return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+    return Math.random;
+  }
+
+  /* ---------- 화면: 제목 ---------- */
+  function title() {
+    eng = null;
+    const run = (() => { try { return JSON.parse(localStorage.getItem(KRUN)); } catch (e) { return null; } })();
+    const nTips = meta.tips.length;
+    $app.innerHTML = `
+      <div class="card" style="text-align:center;margin-top:14px">
+        <p class="big">💘🙈</p>
+        <h1>모솔 탈출</h1>
+        <p class="sub">(가제) 25살 모태솔로, 28살 봄까지 연애를 시작하라.<br>기회는 6개월에 한 번, 모두 6번.</p>
+        <p class="sub">이제까지 ${meta.plays}판 · 탈출 ${meta.wins}번 · 깨달음 ${nTips}개</p>
+      </div>
+      <div class="choices">
+        <button class="btn center" id="b-new">새로 시작하기</button>
+        ${run ? `<button class="btn alt center" id="b-cont">이어하기 (${run.chance}번째 기회)</button>` : ''}
+        <button class="btn ghost center" id="b-dex">📖 도감 (차인 유형 · 엔딩 · 민망)</button>
+      </div>`;
+    document.getElementById('b-new').onclick = create;
+    document.getElementById('b-dex').onclick = () => dex('fail');
+    const bc = document.getElementById('b-cont');
+    if (bc) bc.onclick = () => { newEngine(run, true); };
+  }
+
+  /* ---------- 성격·성별 정하기 ---------- */
+  function create() {
+    const keys = Object.keys(D.PERS);
+    $app.innerHTML = `
+      <div class="card"><h2>나는 누구인가</h2>
+        <p class="sub">성별을 고른다. 상대는 그에 맞춰 나온다.</p>
+        <div class="grid2"><div class="pc ${setup.gender === 'f' ? 'sel' : ''}" data-g="f"><span class="e">👩</span><b>여자</b></div><div class="pc ${setup.gender === 'm' ? 'sel' : ''}" data-g="m"><span class="e">👨</span><b>남자</b></div></div>
+      </div>
+      <div class="card"><h2>성격</h2>
+        <p class="sub">성격에 따라 잘 통하는 길과 어려운 길이 갈린다. 상대마다 좋아하는 톤도 다르다.</p>
+        <div class="grid2">${keys.map((k) => `<div class="pc ${setup.pers === k ? 'sel' : ''}" data-p="${k}"><span class="e">${D.PERS[k].emo}</span><b>${D.PERS[k].name}</b>${esc(D.PERS[k].desc)}</div>`).join('')}</div>
+      </div>
+      <button class="btn center" id="go" ${setup.gender && setup.pers ? '' : 'disabled style="opacity:.4"'}>25살, 시작!</button>
+      <button class="btn ghost center" id="back" style="margin-top:8px">뒤로</button>`;
+    $app.querySelectorAll('[data-g]').forEach((e) => (e.onclick = () => { setup.gender = e.dataset.g; create(); }));
+    $app.querySelectorAll('[data-p]').forEach((e) => (e.onclick = () => { setup.pers = e.dataset.p; create(); }));
+    document.getElementById('back').onclick = title;
+    document.getElementById('go').onclick = () => { if (setup.gender && setup.pers) newEngine({ gender: setup.gender, pers: setup.pers }, false); };
+  }
+
+  function newEngine(o, resume) {
+    const opts = Object.assign({}, o, { rng: rng(), tips: meta.tips, forceEv: Q.get('force') || null });
+    if (resume) opts.skipCare = true;
+    if (!resume) { meta.plays++; saveMeta(); try { localStorage.removeItem(KRUN); } catch (e) {} }
+    eng = new S.Engine(opts);
+    window.__solo = { get eng() { return eng; } };
+    eng.start();
+    render();
+  }
+
+  function mergeRec() {
+    const r = eng.takeRec();
+    Object.keys(r.fails).forEach((k) => (meta.fails[k] = (meta.fails[k] || 0) + r.fails[k]));
+    Object.keys(r.endings).forEach((k) => (meta.endings[k] = (meta.endings[k] || 0) + 1));
+    Object.keys(r.evLog).forEach((id) => {
+      const e = (meta.ev[id] = meta.ev[id] || { win: 0, lose: 0, texts: [] });
+      r.evLog[id].forEach((x) => { x.win ? e.win++ : e.lose++; if (e.texts.indexOf(x.text) < 0 && e.texts.length < 8) e.texts.push(x.text); });
+    });
+    Object.keys(r.fails).forEach((k) => { if (meta.tips.indexOf(k) < 0) meta.tips.push(k); });
+    saveMeta();
+  }
+
+  /* ---------- 장면 그리기 ---------- */
+  function statsHtml(st) { return '<div class="stats">' + Object.keys(D.STATS).map((k) => `<span class="chip">${D.STATS[k][0]}${D.STATS[k][1]} ${st[k]}</span>`).join('') + '</div>'; }
+  function preHtml(pre) { return pre && pre.length ? '<div class="pre">' + pre.map((p) => `<div class="${p.who} ${p.k || ''} ${p.who === 'out' ? (p.win ? 'win' : p.win === false ? 'lose' : '') : ''}">${p.who === 'clue' ? '🔎 ' : ''}${esc(p.t)}</div>`).join('') + '</div>' : ''; }
+  function partnerHtml(p) { return p ? `<div class="partner"><span class="e">${p.emo}</span><div><b>${esc(p.name)}</b> · ${esc(p.job)}</div></div>` : ''; }
+  function threadHtml(t) { return t && t.length ? '<div class="chat" id="chat">' + t.map((b) => `<div class="bub ${b.who}">${esc(b.t)}${b.sub ? `<br><small>(${esc(b.sub)})</small>` : ''}</div>`).join('') + '</div>' : ''; }
+
+  function render() {
+    const sc = eng.scene;
+    if (!sc) { title(); return; }
+    if (sc.kind === 'route') { try { localStorage.setItem(KRUN, JSON.stringify(eng.snapshot())); } catch (e) {} }
+    if (sc.kind === 'fail' || sc.kind === 'end') mergeRec();
+    if (sc.kind === 'end') { try { localStorage.removeItem(KRUN); } catch (e) {} if (sc.win) meta.wins++; saveMeta(); }
+    let h = `<div class="bar"><span>${esc(sc.head)}</span><span class="aff"></span></div>${statsHtml(sc.stats)}`;
+    h += partnerHtml(sc.partner);
+    h += preHtml(sc.pre);
+    if (sc.kind === 'fail' || sc.kind === 'end') {
+      h += `<div class="card ${sc.win ? 'win' : 'fail'}"><p class="big">${sc.emo}</p><h2 style="text-align:center">${esc(sc.title)}</h2>`;
+      if (sc.kind === 'fail') h += `<p class="sub" style="text-align:center">${esc(sc.type)}${sc.newTip ? ' · 새 도감!' : ''}</p>`;
+      if (sc.partner && sc.win) h += `<p class="txt" style="text-align:center">${sc.partner.emo} ${esc(sc.partner.name)} · ${esc(sc.partner.job)}</p>`;
+      h += sc.lines.map((l) => `<p class="txt">${esc(l)}</p>`).join('');
+      if (sc.reason) h += `<div class="reason">📌 이유: ${esc(sc.reason)}</div>`;
+      if (sc.tip) h += `<div class="tip">💡 깨달음: ${esc(sc.tip)}</div>`;
+      h += '</div>';
+    } else {
+      h += `<div class="card ${sc.kind === 'event' ? 'event' : ''}">${sc.emo ? `<p class="big">${sc.emo}</p>` : ''}<h2>${esc(sc.title)}</h2>${threadHtml(sc.thread)}<p class="txt">${esc(sc.text || '')}</p>`;
+      if (sc.kind === 'route' && meta.tips.length) {
+        const tl = meta.tips.slice(-3).map((k) => (D.FAIL[k] ? D.FAIL[k].tip : D.EV_TIP));
+        h += `<div class="tipbox">💡 지난 깨달음<br>· ${tl.map(esc).join('<br>· ')}</div>`;
+      }
+      h += '</div>';
+    }
+    h += '<div class="choices">' + sc.choices.map((c, i) => `<button class="btn ${sc.kind === 'fail' || sc.kind === 'end' ? 'center' : ''}" data-i="${i}">${c.emo ? esc(c.emo) + ' ' : ''}${esc(c.t)}${c.tag ? `<span class="tag ${c.tag === '어려움' ? 'hard' : ''}">${esc(c.tag)}</span>` : ''}${c.sub ? `<span class="s">${esc(c.sub)}</span>` : ''}</button>`).join('') + '</div>';
+    if (sc.kind === 'end') h += '<div class="choices" style="margin-top:8px"><button class="btn ghost center" id="b-home">처음 화면으로</button></div>';
+    $app.innerHTML = h;
+    const ch = document.getElementById('chat'); if (ch) ch.scrollTop = ch.scrollHeight;
+    window.scrollTo(0, 0);
+    $app.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { if (sc.kind === 'end') { dex(sc.win ? 'end' : 'end', true); return; } eng.pick(+b.dataset.i); render(); }));
+        const hm = document.getElementById('b-home'); if (hm) hm.onclick = title;
+  }
+
+  /* ---------- 도감 ---------- */
+  function dex(tab, fromEnd) {
+    let h = `<div class="tabs"><button class="btn ${tab === 'fail' ? '' : 'alt'}" data-t="fail">차인 유형</button><button class="btn ${tab === 'end' ? '' : 'alt'}" data-t="end">엔딩</button><button class="btn ${tab === 'ev' ? '' : 'alt'}" data-t="ev">민망 도감</button></div>`;
+    if (tab === 'fail') {
+      const keys = Object.keys(D.FAIL).concat(['friend']);
+      h += `<p class="sub">모은 차인 유형 ${keys.filter((k) => meta.fails[k] || (k === 'friend' && Object.keys(meta.endings).some((e) => e.startsWith('friend:')))).length}/${keys.length + D.EVENTS.length - 1}</p><div class="dex">`;
+      keys.filter((k) => k !== 'friend').forEach((k) => { const f = D.FAIL[k], n = meta.fails[k]; h += n ? `<div class="it"><span class="e">${f.emo}</span> <b>${f.name}</b> ×${n}<br>${esc(f.tip)}</div>` : `<div class="it lock"><span class="e">❔</span> ???</div>`; });
+      D.EVENTS.filter((e) => e.id !== 'card').concat(D.EVENTS.filter((e) => e.id === 'card')).forEach((e) => { const n = meta.fails['event:' + e.id]; h += n ? `<div class="it"><span class="e">${e.emo}</span> <b>${e.title}형</b> ×${n}<br>${esc(D.EV_TIP)}</div>` : `<div class="it lock"><span class="e">❔</span> ???</div>`; });
+      h += '</div>';
+    } else if (tab === 'end') {
+      h += '<div class="dex">';
+      D.PEOPLE.forEach((p) => { const w = meta.endings['win:' + p.id], f = meta.endings['friend:' + p.id]; h += w ? `<div class="it"><span class="e">💞</span> <b>${p.name}와 시작</b><br>${esc(p.win.slice(0, 50))}…</div>` : `<div class="it lock"><span class="e">❔</span> ??? 성공 엔딩</div>`; h += f ? `<div class="it"><span class="e">🤝</span> <b>${p.name}와 친구로</b><br>${esc(p.friend.slice(0, 44))}…</div>` : `<div class="it lock"><span class="e">❔</span> ??? 친구 엔딩</div>`; });
+      [['early', '28살, 첫걸음 부족'], ['mid', '28살, 이야기꾼'], ['close', '28살, 아슬아슬']].forEach(([k, n]) => { h += meta.endings['lose:' + k] ? `<div class="it"><span class="e">🕯️</span> <b>${n}</b></div>` : `<div class="it lock"><span class="e">❔</span> ??? 실패 엔딩</div>`; });
+      h += '</div>';
+    } else {
+      h += `<p class="sub">겪은 돌발상황 ${Object.keys(meta.ev).length}/${D.EVENTS.length}</p><div class="dex">`;
+      D.EVENTS.forEach((e) => { const x = meta.ev[e.id]; h += x ? `<div class="it"><span class="e">${e.emo}</span> <b>${e.title}</b> (${x.win}승 ${x.lose}패)<br>${esc(x.texts[x.texts.length - 1] || '')}</div>` : `<div class="it lock"><span class="e">❔</span> ???</div>`; });
+      h += '</div>';
+    }
+    h += `<button class="btn ghost center" id="back" style="margin-top:10px">${fromEnd ? '처음 화면으로' : '뒤로'}</button>`;
+    $app.innerHTML = h;
+    $app.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => dex(b.dataset.t, fromEnd)));
+    document.getElementById('back').onclick = title;
+  }
+
+  window.__soloUI = { title, create, dex, meta: () => meta };
+  title();
+})();

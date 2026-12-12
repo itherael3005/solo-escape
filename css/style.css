@@ -1,0 +1,55 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: #fdf1f4; color: #3a2b33; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; }
+#app { max-width: 480px; margin: 0 auto; min-height: 100vh; padding: 10px 12px 40px; }
+h1 { font-size: 30px; margin: 8px 0; text-align: center; }
+h2 { font-size: 19px; margin: 6px 0 8px; }
+.sub { color: #8c6b78; font-size: 13px; }
+.bar { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #8c6b78; margin-bottom: 6px; }
+.stats { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+.chip { background: #fff; border: 1px solid #f0cdd8; border-radius: 12px; padding: 2px 7px; font-size: 12px; }
+.card { background: #fff; border-radius: 16px; padding: 14px; margin-bottom: 10px; box-shadow: 0 2px 8px rgba(190, 90, 120, .12); }
+.card.event { border: 2px solid #ff9db6; background: #fff8fa; }
+.card.fail { border: 2px solid #b9a6ad; }
+.card.win { border: 2px solid #ff6b9b; background: #fff3f7; }
+.big { font-size: 44px; text-align: center; margin: 0; }
+.partner { display: flex; align-items: center; gap: 8px; background: #ffe9f0; border-radius: 12px; padding: 6px 10px; margin-bottom: 8px; font-size: 14px; }
+.partner .e { font-size: 28px; }
+.pre { margin-bottom: 8px; }
+.pre div { border-radius: 10px; padding: 7px 10px; margin: 4px 0; font-size: 14px; line-height: 1.5; }
+.pre .react { background: #fff; border-left: 4px solid #cbb; }
+.pre .react.good { border-color: #ff6b9b; } .pre .react.bad { border-color: #8aa; }
+.pre .clue { background: #fff6d6; border-left: 4px solid #f0b400; }
+.pre .out { background: #eef2ff; border-left: 4px solid #6b7cff; }
+.pre .out.win { background: #effaf1; border-color: #3aa65c; }
+.pre .out.lose { background: #fff0ee; border-color: #e0573a; }
+.pre .pass { background: #effaf1; border-left: 4px solid #3aa65c; font-weight: 700; }
+.txt { font-size: 15px; line-height: 1.6; margin: 4px 0 8px; white-space: pre-line; }
+.choices { display: flex; flex-direction: column; gap: 7px; }
+.btn { border: 0; border-radius: 14px; background: #ff7aa2; color: #fff; padding: 12px 12px; font-size: 15px; line-height: 1.4; text-align: left; cursor: pointer; width: 100%; }
+.btn:active { transform: scale(.98); }
+.btn.alt { background: #fff; color: #c2456f; border: 2px solid #ff9db6; }
+.btn.ghost { background: #f2e3e8; color: #6a4a58; }
+.btn.center { text-align: center; }
+.btn .s { display: block; font-size: 12px; opacity: .85; margin-top: 2px; }
+.tag { display: inline-block; font-size: 11px; background: #fff; color: #c2456f; border-radius: 8px; padding: 0 6px; margin-left: 6px; }
+.tag.hard { color: #666; }
+.chat { background: #b8d4f0; border-radius: 14px; padding: 10px; margin-bottom: 8px; max-height: 300px; overflow-y: auto; }
+.bub { max-width: 80%; padding: 7px 10px; border-radius: 12px; margin: 5px 0; font-size: 14px; line-height: 1.45; word-break: break-all; }
+.bub.them { background: #fff; margin-right: auto; border-top-left-radius: 2px; }
+.bub.me { background: #fee500; margin-left: auto; border-top-right-radius: 2px; }
+.bub.sys { background: transparent; color: #335; font-size: 12px; text-align: center; max-width: 100%; margin: 3px auto; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pc { background: #fff; border: 2px solid #f0cdd8; border-radius: 14px; padding: 8px; font-size: 13px; text-align: center; cursor: pointer; }
+.pc.sel { border-color: #ff4f86; background: #fff0f5; }
+.pc .e { font-size: 30px; display: block; }
+.pc b { display: block; font-size: 15px; }
+.dex { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dex .it { background: #fff; border-radius: 12px; padding: 8px; font-size: 12px; min-height: 70px; }
+.dex .it.lock { opacity: .45; }
+.dex .it .e { font-size: 24px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.tabs .btn { text-align: center; padding: 8px 4px; font-size: 13px; }
+.tipbox { background: #fff6d6; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-bottom: 8px; }
+.reason { background: #fff0ee; border-radius: 10px; padding: 9px 10px; font-size: 14px; margin: 6px 0; font-weight: 600; }
+.tip { background: #fff6d6; border-radius: 10px; padding: 9px 10px; font-size: 14px; margin: 6px 0; }
+.aff { font-size: 12px; color: #c2456f; }
