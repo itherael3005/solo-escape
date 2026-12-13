@@ -53,3 +53,14 @@ h2 { font-size: 19px; margin: 6px 0 8px; }
 .reason { background: #fff0ee; border-radius: 10px; padding: 9px 10px; font-size: 14px; margin: 6px 0; font-weight: 600; }
 .tip { background: #fff6d6; border-radius: 10px; padding: 9px 10px; font-size: 14px; margin: 6px 0; }
 .aff { font-size: 12px; color: #c2456f; }
+
+.detail { background: #f4f1fb; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin: 6px 0; line-height: 1.5; }
+.detail div { margin-bottom: 2px; }
+.mood { display: flex; justify-content: space-between; align-items: center; background: #fff4f7; border: 1px solid #f3c6d4; border-radius: 10px; padding: 7px 10px; font-size: 13px; margin-top: 8px; }
+.mood small { color: #8a6a76; }
+.mbar { display: inline-flex; gap: 3px; }
+.mbar i { width: 14px; height: 8px; border-radius: 3px; background: #e6d9de; }
+.mbar i.on { background: #e0507e; }
+.mood.lv0 .mbar i.on { background: #6fa8dc; }
+.mood.lv1 .mbar i.on { background: #8fb0c9; }
+.mood.lv2 .mbar i.on { background: #e0a050; }

@@ -88,6 +88,7 @@
   function partnerHtml(p) { return p ? `<div class="partner"><span class="e">${p.emo}</span><div><b>${esc(p.name)}</b> · ${esc(p.job)}</div></div>` : ''; }
   function threadHtml(t) { return t && t.length ? '<div class="chat" id="chat">' + t.map((b) => `<div class="bub ${b.who}">${esc(b.t)}${b.sub ? `<br><small>(${esc(b.sub)})</small>` : ''}</div>`).join('') + '</div>' : ''; }
 
+  const MOODSTAGE = { meet: '첫인상', chat: '톡', date1: '첫 데이트', ask: '애프터 연락', date2: '두 번째 만남', confess: '고백' };
   function render() {
     const sc = eng.scene;
     if (!sc) { title(); return; }
@@ -103,6 +104,7 @@
       if (sc.partner && sc.win) h += `<p class="txt" style="text-align:center">${sc.partner.emo} ${esc(sc.partner.name)} · ${esc(sc.partner.job)}</p>`;
       h += sc.lines.map((l) => `<p class="txt">${esc(l)}</p>`).join('');
       if (sc.reason) h += `<div class="reason">📌 이유: ${esc(sc.reason)}</div>`;
+      if (sc.detail && sc.detail.length) h += '<div class="detail">' + sc.detail.map((l) => `<div>${esc(l)}</div>`).join('') + '</div>';
       if (sc.tip) h += `<div class="tip">💡 깨달음: ${esc(sc.tip)}</div>`;
       h += '</div>';
     } else {
@@ -111,6 +113,7 @@
         const tl = meta.tips.slice(-3).map((k) => (D.FAIL[k] ? D.FAIL[k].tip : D.EV_TIP));
         h += `<div class="tipbox">💡 지난 깨달음<br>· ${tl.map(esc).join('<br>· ')}</div>`;
       }
+      if (sc.mood) h += `<div class="mood lv${sc.mood.lv}"><span>${sc.mood.emo} 지금 분위기: <b>${sc.mood.label}</b> <small>(${MOODSTAGE[sc.mood.stage] || ''} 앞)</small></span><span class="mbar">${[0, 1, 2, 3, 4].map((i) => `<i class="${i <= sc.mood.lv ? 'on' : ''}"></i>`).join('')}</span></div>`;
       h += '</div>';
     }
     h += '<div class="choices">' + sc.choices.map((c, i) => `<button class="btn ${sc.kind === 'fail' || sc.kind === 'end' ? 'center' : ''}" data-i="${i}">${c.emo ? esc(c.emo) + ' ' : ''}${esc(c.t)}${c.tag ? `<span class="tag ${c.tag === '어려움' ? 'hard' : ''}">${esc(c.tag)}</span>` : ''}${c.sub ? `<span class="s">${esc(c.sub)}</span>` : ''}</button>`).join('') + '</div>';

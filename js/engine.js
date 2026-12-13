@@ -89,10 +89,12 @@
       sc.partner = this.person ? { name: this.person.name, job: this.person.job, emo: this.person.emo[this.gender === 'm' ? 0 : 1] } : null;
       sc.thread = this.thread ? this.thread.slice() : null;
       sc.aff = Math.round(this.sA * 10) / 10;
+      sc.mood = this.curGate ? this.moodNow() : null;
       const pick = yield sc;
       const mx = Math.max(...full), rg = mx - full[pick];
+      this.lastPick = { label: choices[pick].t, gap: rg, best: choices[full.indexOf(mx)].t, kind: sc.kind };
       const RG = { outfit: ['outfit', '코디가 장소·날씨·상대 취향에 가장 맞는 선택이 아니었다. 더 어울리는 옷이 있었다.'], chat: ['textstyle', '톡의 박자(길이·이모티콘·답장 속도·분위기)가 {n}에게 덜 맞았다.'], value: ['values', '가치관 질문에서 {n}의 생각과 더 가까운 답이 있었다.'], venue: ['venue', '장소가 {n}의 취향·날씨·예산에 가장 맞는 곳이 아니었다.'], topic: ['topic', '{n}이(가) 더 좋아할 만한 화제가 있었다.'], ask: ['ask', '{n}의 연락 스타일에 더 맞는 방식이 있었다.'], confess: ['confess', '{n}에게 더 와닿는 고백 방식이 있었다.'], pay: ['pay', '계산 순간에 더 나은 선택이 있었다.'] }[sc.kind];
-      if (RG && rg >= 0.8 && this.notes) this.notes.push({ d: -Math.min(rg, 3) * 0.7, key: RG[0], text: this.fm(RG[1]) });
+      if (RG && rg >= 0.5 && this.notes) this.notes.push({ d: -Math.min(rg, 3) * 0.7, key: RG[0], text: this.fm(RG[1]) });
       return pick;
     }
     *info(sc, label) {
@@ -106,10 +108,28 @@
       yield sc;
     }
     note(d, key, text) { this.notes.push({ d, key, text }); }
+    /* 이번 관문 앞에서 고른 선택과 호감 변화를 적어 둔다(실패 화면에서 보여 줌) */
+    logPick(d, label) {
+      const lp = this.lastPick || {};
+      this.stageLog.push({ label: label || lp.label || '', d, gap: label ? 0 : lp.gap || 0, best: label ? '' : lp.best || '' });
+    }
+    /* 관문 통과 확률(굴리지 않고 계산만). 분위기 막대와 실제 관문이 같은 식을 쓴다. */
+    gateP(key) {
+      const extra = { meet: 0.02 * (this.stats.style - 3), chat: 0.02 * (this.stats.talk - 3), confess: this.confessDelay ? -0.2 : 0 }[key] || 0;
+      let p = T.gateBase[key] + T.gateK * this.sA + T.gateLuck + 0.012 * (this.stats.mind - 3) + extra - this.flags.red * T.redPenalty - (this.flags.caught ? 0.25 : 0);
+      if (key === 'confess') p += T.confessTotalK * this.A + D.PERS[this.pers].conf;
+      return clamp(p, 0.03, 0.95);
+    }
+    moodNow() {
+      const p = this.gateP(this.curGate);
+      const lv = p < 0.12 ? 0 : p < 0.3 ? 1 : p < 0.5 ? 2 : p < 0.75 ? 3 : 4;
+      return { lv, label: ['싸늘', '쌀쌀', '미지근', '훈훈', '후끈'][lv], emo: ['🧊', '🌬️', '🙂', '☕', '🔥'][lv], stage: this.curGate };
+    }
     apply(res, extraNoise) {
       const r = typeof res === 'number' ? { d: res, w: [] } : res;
       const d = r.d + (this.rnd() - 0.5) * 2 * T.noise * (extraNoise === undefined ? 1 : extraNoise);
       this.sA += d; this.A += d;
+      this.logPick(d);
       (r.w || []).forEach((w) => this.note(w.d, w.key, w.text));
       return d;
     }
@@ -238,23 +258,27 @@
     }
 
     /* 관문 */
-    *gate(key, passText, extra) {
-      let p = T.gateBase[key] + T.gateK * this.sA + T.gateLuck + 0.012 * (this.stats.mind - 3) + (extra || 0) - this.flags.red * T.redPenalty - (this.flags.caught ? 0.25 : 0);
-      if (key === 'confess') p += T.confessTotalK * this.A + D.PERS[this.pers].conf;
-      p = clamp(p, 0.03, 0.95);
+    *gate(key, passText) {
+      const sA0 = this.sA, red0 = this.flags.red, log0 = this.stageLog, carry0 = this.sAStart || 0;
+      const p = this.gateP(key);
+      this.curGate = null;
       const stageIdx = { meet: 1, chat: 2, date1: 3, ask: 4, date2: 5, confess: 6 }[key];
       const ok = this.rnd() < p;
       this.gateLog.push({ key, p, ok });
       this.flags.red = 0;
       const carry = 0.3 * clamp(this.sA, -3, 6);
       const notes = this.notes;
-      this.sA = carry; this.notes = [];
+      this.sA = carry; this.sAStart = carry; this.notes = []; this.stageLog = [];
       if (ok) {
         this.bestStage = Math.max(this.bestStage, stageIdx);
         this.pre.push({ who: 'pass', t: this.fm(passText) });
         return true;
       }
       this.failKey = key;
+      const rest = p - T.gateK * sA0;
+      const unclamped = Math.abs(p - 0.03) > 1e-9 && Math.abs(p - 0.95) > 1e-9;
+      const need = unclamped ? (0.7 - rest) / T.gateK : sA0 + 1;
+      this.failInfo = { key, p, sA: sA0, need, carry: carry0, red: red0, log: log0 };
       this.failNotes = notes;
       this.failStage = key;
       return false;
@@ -263,8 +287,31 @@
       let worst = null;
       (this.failNotes || []).forEach((n) => { if (!worst || n.d < worst.d) worst = n; });
       if (this.flags.caughtNote) worst = this.flags.caughtNote;
-      if (worst && worst.d <= -0.5) return worst;
-      return { key: 'luck', text: '딱히 잘못한 건 없었다. 오늘은 그냥 타이밍이 안 맞았다.' };
+      if (worst && worst.d <= -0.3) return worst;
+      const fi = this.failInfo;
+      if (fi && fi.p < 0.7) {
+        const gap = (fi.log || []).reduce((m, x) => (x.gap > (m ? m.gap : 0.4) ? x : m), null);
+        const pc = Math.round(fi.p * 100);
+        const more = gap ? ` 가장 아쉬운 선택은 「${gap.label.slice(0, 22)}」였다. 「${gap.best.slice(0, 22)}」 쪽이 더 잘 맞았다.` : '';
+        return { key: 'short', text: `호감이 모자랐다. 이 관문을 넘을 확률은 ${pc}%뿐이었다.${more}` };
+      }
+      return { key: 'luck', text: `선택은 나쁘지 않았다. 통과 확률 ${fi ? Math.round(fi.p * 100) : '?'}%였는데 운이 따라주지 않았다.` };
+    }
+    /* 실패 화면에 보여 줄 구체적인 내역 */
+    failDetail() {
+      const fi = this.failInfo;
+      if (!fi) return null;
+      const lines = [];
+      const short = fi.need - fi.sA;
+      const f1 = (x) => (Math.round(x * 10) / 10).toFixed(1);
+      lines.push(short > 0.05 ? `호감 ${f1(fi.sA)}점. 70% 확률로 넘으려면 ${f1(fi.need)}점이 필요했다. (${f1(short)}점 모자람, 통과 확률 ${Math.round(fi.p * 100)}%)` : `호감 ${f1(fi.sA)}점. 통과 확률 ${Math.round(fi.p * 100)}%였는데 운이 따라주지 않았다.`);
+      if (fi.carry > 0.05) lines.push(`▲ 앞 단계에서 이어 온 호감 +${f1(fi.carry)}`);
+      const sorted = fi.log.slice().sort((a, b) => a.d - b.d);
+      const sh = (x) => `「${x.label.replace(/^[^가-힣A-Za-z0-9"']+/, '').slice(0, 20)}」`;
+      sorted.filter((x) => x.d < 0.3).slice(0, 2).forEach((x) => lines.push(`▼ ${sh(x)} ${f1(x.d)}`));
+      sorted.slice().reverse().filter((x) => x.d >= 0.8).slice(0, 2).forEach((x) => lines.push(`▲ ${sh(x)} +${f1(x.d)}`));
+      if (fi.red > 0) lines.push('▼ 크게 망한 사건이 있어 이 관문 확률이 더 깎였다.');
+      return lines;
     }
     *failScene(stageKey, reasonOverride) {
       const r = reasonOverride || this.reasonFrom();
@@ -278,7 +325,9 @@
       lines.push(this.fm(this.pickR(closers)));
       if (this.person && ['confess', 'date2', 'ask'].includes(stageKey) && this.rnd() < 0.6) lines.push(this.pickR(rej));
       const left = T.maxChances - this.chance;
-      yield* this.info({ kind: 'fail', title: '이번 기회는 여기까지', emo: F.emo, type: F.name, key: r.key, lines, reason: r.text, tip, newTip: this.rec.newTips.includes(r.key), left }, left > 0 ? `다음 기회로 (남은 기회 ${left}번)` : '3년을 마무리한다');
+      const detail = !reasonOverride && this.failInfo && this.failInfo.key === stageKey ? this.failDetail() : null;
+      this.failInfo = null;
+      yield* this.info({ kind: 'fail', title: '이번 기회는 여기까지', emo: F.emo, type: F.name, key: r.key, lines, reason: r.text, detail, tip, newTip: this.rec.newTips.includes(r.key), left }, left > 0 ? `다음 기회로 (남은 기회 ${left}번)` : '3년을 마무리한다');
     }
     eventFail(key) {
       const ev = D.EVENTS.find((e) => 'event:' + e.id === key);
@@ -320,7 +369,7 @@
     }
 
     *chanceFlow() {
-      this.failStage = null; this.A = 0; this.sA = 0; this.notes = []; this.flags = { red: 0, caught: false }; this.claims = {}; this.known = new Set(); this.thread = null; this.person = null; this.P = null; this.gateLog = [];
+      this.failStage = null; this.A = 0; this.sA = 0; this.notes = []; this.stageLog = []; this.sAStart = 0; this.curGate = null; this.failInfo = null; this.flags = { red: 0, caught: false }; this.claims = {}; this.known = new Set(); this.thread = null; this.person = null; this.P = null; this.gateLog = [];
       this.weather = this.pickR(D.WEATHER);
       this.usedEv = [];
       // 1 만날 길
@@ -348,19 +397,27 @@
       this.used.push(this.person.id);
       this.P = fromFacts(this.person.facts);
       this.pre.push({ who: 'out', t: this.route.win, win: true });
+      // 옷 취향 단서: 코디 관문 전에 상대별로 한두 개
+      const th = D.TASTE_HINT[this.P.taste];
+      if (th && th[this.route.id] && this.rnd() < (T.tasteHint[this.route.id] || 0)) {
+        this.known.add('taste:' + this.P.taste);
+        this.pre.push({ who: 'clue', t: th[this.route.id], hint: true });
+      }
       const nClue = T[this.route.clues];
       this.reveal(nClue, '').forEach((c) => this.pre.push({ who: 'clue', t: `${this.route.pre} ${c.t.trim()}` }));
       // 2 코디
       const form = this.route.ctx.form;
       let outs = this.shuffle(D.OUTFITS).slice(0, 6);
       if (!outs.some((o) => Math.abs(o.form - form) < 1)) outs[0] = D.OUTFITS.find((o) => Math.abs(o.form - form) < 1);
-      const oi = yield* this.ask({ kind: 'outfit', title: `코디: ${this.route.ctx.name}`, text: `날씨는 ${this.weather.t}. 어떻게 입고 갈까? 상대를 전혀 몰라도 장소와 날씨는 알 수 있다.` }, outs.map((o) => ({ t: o.t, o, score: (P) => this.scoreOutfit(o, P) })));
+      this.curGate = 'meet';
+      const oi = yield* this.ask({ kind: 'outfit', title: `코디: ${this.route.ctx.name}`, text: `날씨는 ${this.weather.t}. 어떻게 입고 갈까? 장소와 날씨는 알 수 있다. 상대 단서가 보였다면 곱씹어 보자.` }, outs.map((o) => ({ t: o.t, o, score: (P) => this.scoreOutfit(o, P) })));
       const o = outs[oi];
       const d = this.apply(this.scoreOutfit(o, this.P));
       this.pre.push({ who: 'react', t: this.fm(d >= 1 ? o.good : d <= -0.3 ? o.bad : '{n은} 옷을 한 번 훑어보더니 "안녕하세요"라고 했다. 무난했다.'), k: d >= 1 ? 'good' : d <= -0.3 ? 'bad' : 'mid' });
-      if (!(yield* this.gate('meet', `첫인상 통과. {n은} 웃으며 "자, 앉을까요?" 하고 말했다.`, 0.02 * (this.stats.style - 3)))) { yield* this.failScene('meet'); return { success: false }; }
+      if (!(yield* this.gate('meet', `첫인상 통과. {n은} 웃으며 "자, 앉을까요?" 하고 말했다.`))) { yield* this.failScene('meet'); return { success: false }; }
       // 3 톡
       this.thread = [];
+      this.curGate = 'chat';
       const greet = { friend: '안녕하세요, 소개받은 {n이에요}.', app: '안녕하세요! 앱에서 매칭된 {n이에요}.', hunt: '안녕하세요. 아까 번호 알려 드린 {n이에요}.', club: '안녕하세요, 모임에서 인사했던 {n이에요}.', wedding: '안녕하세요, 결혼식에서 뵌 {n이에요}.' }[this.route.id];
       this.person.facts.filter((f) => f.startsWith('len:') || f.startsWith('emoji:')).forEach((f) => this.known.add(f));
       this.thread.push({ who: 'them', t: this.pmsg(greet) });
@@ -407,27 +464,29 @@
       this.thread.push(this.react(d3, 'chat'));
       this.pre.push(...this.reveal(1, this.fm('{n}의 프로필/말투에서 읽은 것:')));
       const thr = this.thread; // 보존
-      if (!(yield* this.gate('chat', '톡 통과. 약속이 잡혔다!', 0.02 * (this.stats.talk - 3)))) { this.thread = null; yield* this.failScene('chat'); return { success: false }; }
+      if (!(yield* this.gate('chat', '톡 통과. 약속이 잡혔다!'))) { this.thread = null; yield* this.failScene('chat'); return { success: false }; }
       this.thread = null;
       // 4 첫 데이트
       yield* this.dateFlow(1);
       if (this.failedAt) { const f = this.failedAt; this.failedAt = null; yield* this.failScene(f.stage, f.reason); return { success: false }; }
-      if (!(yield* this.gate('date1', '첫 데이트 통과. 헤어질 때 {n은} 자꾸 뒤를 돌아봤다.', 0))) { yield* this.failScene('date1'); return { success: false }; }
+      if (!(yield* this.gate('date1', '첫 데이트 통과. 헤어질 때 {n은} 자꾸 뒤를 돌아봤다.'))) { yield* this.failScene('date1'); return { success: false }; }
       // 5 애프터 잡기
+      this.curGate = 'ask';
       const ai = yield* this.ask({ kind: 'ask', title: '애프터를 잡자', text: this.fm('집에 왔다. {n에게} 어떻게 연락할까?') }, D.ASK.map((a) => ({ t: a.t, score: (P) => this.scoreAsk(a, P) })));
       const da = this.apply(this.scoreAsk(D.ASK[ai], this.P));
       this.pre.push({ who: 'react', t: this.fm(da >= 1 ? '{n}에게서 곧바로 답이 왔다. "좋아요!"' : da <= -0.3 ? '{n}의 답이 한참 뒤에 왔다. "네… 시간 봐서요."' : '{n}의 답이 왔다. "네 그래요~"') });
-      if (!(yield* this.gate('ask', '애프터 약속이 잡혔다!', 0))) { yield* this.failScene('ask'); return { success: false }; }
+      if (!(yield* this.gate('ask', '애프터 약속이 잡혔다!'))) { yield* this.failScene('ask'); return { success: false }; }
       // 6 두 번째 만남
       yield* this.dateFlow(2);
       if (this.failedAt) { const f = this.failedAt; this.failedAt = null; yield* this.failScene(f.stage, f.reason); return { success: false }; }
-      if (!(yield* this.gate('date2', '두 번째 만남 통과. 둘 사이의 거리가 한 뼘 가까워졌다.', 0))) { yield* this.failScene('date2'); return { success: false }; }
+      if (!(yield* this.gate('date2', '두 번째 만남 통과. 둘 사이의 거리가 한 뼘 가까워졌다.'))) { yield* this.failScene('date2'); return { success: false }; }
       // 7 고백
+      this.curGate = 'confess';
       const cf = D.CONF.map((c) => Object.assign({}, c, { t: this.fm(c.t) }));
       const ci = yield* this.ask({ kind: 'confess', title: '고백의 순간', text: this.fm('분위기가 좋다. {n에게} 마음을 전하자. 어떻게 말할까?') }, cf.map((c) => ({ t: c.t, score: (P) => this.scoreConf(c, P) })));
       this.apply(this.scoreConf(cf[ci], this.P));
       this.confessDelay = !!cf[ci].delay;
-      const ok = yield* this.gate('confess', '고백 성공! {n은} 얼굴이 붉어지며 고개를 끄덕였다.', this.confessDelay ? -0.2 : 0);
+      const ok = yield* this.gate('confess', '고백 성공! {n은} 얼굴이 붉어지며 고개를 끄덕였다.');
       if (ok) return { success: true };
       if (this.A >= 6 && this.rnd() < 0.45) {
         const P = this.person; this.rec.endings['friend:' + P.id] = 1;
@@ -471,6 +530,7 @@
     *dateFlow(n) {
       const dn = n === 1 ? '첫 데이트' : '두 번째 만남(애프터)';
       // 장소
+      this.curGate = n === 1 ? 'date1' : 'date2';
       const vs = this.shuffle(D.VENUES).slice(0, 6);
       const vi = yield* this.ask({ kind: 'venue', title: `${dn}: 어디로 갈까?`, text: `날씨 ${this.weather.t}. 돈 능력치가 부족하면 계산할 때 곤란해질 수 있다. (내 돈 ${this.stats.money})` }, vs.map((v) => ({ t: `${v.emo} ${v.t}`, sub: `필요 돈 ${'💰'.repeat(Math.max(1, v.cost))}${v.cost === 0 ? '(무료)' : ''}`, v, score: (P) => { const r = this.scoreVenue(v, P); if (v.cost >= this.stats.money) r.d -= 0.6; return r; } })));
       const v = vs[vi];
@@ -551,6 +611,7 @@
         this.pre.push({ who: 'out', t: txt, win, ev: ev.title, k: win ? 'good' : 'bad' });
         const d = win ? c.wa : c.la;
         this.sA += d; this.A += d;
+        this.logPick(d, `${ev.title}: ${c.t.replace(/"/g, '')}`);
         if (d <= -2) this.flags.red++;
         if (!win && c.la < 0) this.note(c.la, 'event:' + ev.id, `「${ev.title}」 사건에서 "${c.t.replace(/"/g, '').slice(0, 24)}"를 고른 게 결정타였다. (${txt.slice(0, 40)}…)`);
         (this.rec.evLog[ev.id] = this.rec.evLog[ev.id] || []).push({ step, label: c.t, win, text: txt });
