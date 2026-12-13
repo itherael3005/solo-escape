@@ -48,7 +48,7 @@ h2 { font-size: 19px; margin: 6px 0 8px; }
 .dex .it.lock { opacity: .45; }
 .dex .it .e { font-size: 24px; }
 .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
-.tabs .btn { text-align: center; padding: 8px 4px; font-size: 13px; }
+.tabs .btn { text-align: center; padding: 8px 4px; font-size: 13px; min-height: 44px; }
 .tipbox { background: #fff6d6; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-bottom: 8px; }
 .reason { background: #fff0ee; border-radius: 10px; padding: 9px 10px; font-size: 14px; margin: 6px 0; font-weight: 600; }
 .tip { background: #fff6d6; border-radius: 10px; padding: 9px 10px; font-size: 14px; margin: 6px 0; }
@@ -77,4 +77,4 @@ h2 { font-size: 19px; margin: 6px 0 8px; }
 .opening .pixwrap { border: 3px solid #3a2b33; }
 .opline { min-height: 4.8em; background: #2a1e22; color: #fff7e8; border-radius: 12px; padding: 12px 14px; font-size: 16px; line-height: 1.6; }
 .opnav { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.opnav .btn { width: auto; padding: 8px 14px; font-size: 14px; }
+.opnav .btn { width: auto; padding: 8px 14px; font-size: 14px; min-height: 44px; }
