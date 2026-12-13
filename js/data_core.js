@@ -5,9 +5,21 @@
 
   /* 난이도 숫자는 전부 여기 한 곳. 바꾸면 성공률이 달라진다(보고서 표 참고). */
   D.TUNE = {
-    gateBase: { date1: -0.8, ask: -0.6, date2: -1.25, confess: -1.3 }, // 관문 기본 통과 확률(음수 = 실력이 없으면 거의 못 넘음). 1213b부터 첫 데이트 전에는 관문이 없다
-    gateK: 0.22,       // 좋은 선택 1점이 통과 확률을 올리는 폭
-    confessTotalK: 0.02, // 고백: 이번 기회 전체 호감이 주는 보너스
+    gateBase: { date1: 1.7, date2: -2.3, confess: -3.27 }, // 관문 기본 통과 확률. date1 = 애프터로 가는 판정(1213night: 진짜 박살낸 판만 떨어지게 높게), 애프터 연락은 따로 굴리지 않는다
+    afterMax: 0.97,     // 애프터로 가는 판정의 최대 통과 확률
+    ideal: {            // 이상형 외모 점수별: gate=애프터·고백 판정 이동, own=본인 외모 1점당 그 판정 보정, meet=만남 자체가 꼬일 확률, ownMeet=본인 외모 1점당 그 확률 감소
+      1: { gate: 0.3, own: 0, meet: 0, ownMeet: 0 },
+      2: { gate: 0.15, own: 0, meet: 0, ownMeet: 0 },
+      3: { gate: 0, own: 0, meet: 0, ownMeet: 0 },
+      4: { gate: -0.15, own: 0.03, meet: 0.25, ownMeet: 0.05 },
+      5: { gate: -0.3, own: 0.05, meet: 0.5, ownMeet: 0.07 },
+    },
+    early: { k: 0.015, from: 7, max: 0.03 }, // 첫 데이트 끝에 바로 고백: 통과 확률 = k x (그날 호감 - from), 최대 max
+    trapScale: 1.0,     // 모솔 함정 보기 결과가 호감에 주는 배율
+    poopMax: 2,         // 한 판에 급똥 계열 사건 최대 횟수
+    monoP: 0.6,         // 장면마다 주인공 속마음이 뜰 확률
+    gateK: 0.3,        // 좋은 선택 1점이 통과 확률을 올리는 폭(1213night 0.22→0.3: 애프터를 쉽게 한 만큼 뒤 판정에서 실력 차가 나게)
+    confessTotalK: 0.05, // 고백: 이번 기회 전체 호감이 주는 보너스(1213night 0.02→0.05)
     approachScale: 1.0, // 만날 길 성공 확률 배율
     redPenalty: 0.1,    // 크게 망한 사건 1회당 다음 관문 감점
     noise: 0.4,         // 선택 점수에 섞는 운 크기
@@ -22,7 +34,7 @@
     evMeet: 1.0, evChat: 0.6, evDate1b: 0.35, evDate2b: 0.35, evConfess: 0.75, // 단계별 돌발상황이 터질 확률(첫 데이트 1번째·애프터 1번째는 항상)
     evScale: 0.7,       // 돌발상황 결과가 호감에 주는 영향 배율
     chaosEnd: 22,       // 한 판에 이만큼 사건을 겪으면 '사건 사고 수집가' 엔딩
-    legendEnd: 3,       // 급똥 계열을 이만큼 겪으면 '화장실의 전설' 엔딩
+    legendEnd: 2,       // 급똥 계열을 이만큼 겪으면 '화장실의 전설' 엔딩(1213night: 상한 poopMax가 2라 3→2)
   };
 
   D.TONES = ['shy', 'bold', 'serious', 'playful', 'cool', 'warm'];
@@ -38,8 +50,8 @@
     warm: { emo: '🥰', name: '다정한 사람', desc: '말 한마디가 따뜻하다. 모임·결혼식에 강하다. 헌팅은 못 한다.', mod: { mind: 1, style: -1 }, route: { wedding: 0.06, club: 0.05, hunt: -0.08 }, chat: 0.1, ev: 0, conf: -0.15, val: 0.2 },
   };
 
-  D.STATS = { style: ['💈', '스타일'], talk: ['💬', '말솜씨'], fit: ['💪', '체력'], money: ['💰', '돈'], mind: ['🧘', '멘탈'] };
-  D.STAT_DESC = { style: '코디 점수·앱 프로필·헌팅', talk: '대화 점수', fit: '활동 데이트·모임', money: '비싼 데이트 계산', mind: '돌발상황·관문 버티기' };
+  D.STATS = { style: ['💈', '외모'], talk: ['💬', '말솜씨'], fit: ['💪', '체력'], money: ['💰', '돈'], mind: ['🧘', '멘탈'] };
+  D.STAT_DESC = { style: '본인 외모: 코디 점수·높은 이상형 공략', talk: '대화 점수', fit: '활동 데이트·모임', money: '비싼 데이트 계산', mind: '돌발상황·관문 버티기' };
 
   /* 가치관 7가지: 질문, 답(나/상대 같은 글) */
   D.VAL = {

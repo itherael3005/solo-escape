@@ -40,6 +40,7 @@
   }
   const valOf = (r) => (typeof r === 'number' ? r : r.d);
 
+  const STAGE_NM = { date1: '애프터로 가는', date2: '두 번째 만남', confess: '고백', lookmeet: '만남', ask: '애프터 연락' };
   class Engine {
     constructor(o) {
       this.rng = o.rng || Math.random;
@@ -57,6 +58,10 @@
       this.tips = new Set(o.tips || []);
       this.usedEv = (o.usedEv || []).slice(); // 한 판 동안 이미 겪은 사건(같은 사건 되풀이 막기)
       this.tally = Object.assign({ friend: 0 }, o.tally || {});
+      this.ideal = o.ideal || 3; // 이상형 외모 점수 1~5
+      this.usedTalk = (o.usedTalk || []).slice(); // 이번 판에 나온 톡 말 묶음·장소 순간(되풀이 막기)
+      this.ghostN = o.ghostN || 0;
+      this.chLog = (o.chLog || []).slice(); // 기회마다 어디서 왜 끝났나(끝 화면 요약)
       this.rec = { fails: {}, events: {}, evLog: {}, endings: {}, presses: 0, newTips: [] };
       this.pre = [];
       this.result = null;
@@ -67,7 +72,7 @@
     rnd() { return this.rng(); }
     pickR(a) { return a[Math.floor(this.rnd() * a.length)]; }
     shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-    snapshot() { return { gender: this.gender, pers: this.pers, chance: this.chance, stats: Object.assign({}, this.stats), used: this.used.slice(), bestStage: this.bestStage, usedEv: this.usedEv.slice(), tally: Object.assign({}, this.tally) }; }
+    snapshot() { return { gender: this.gender, pers: this.pers, chance: this.chance, stats: Object.assign({}, this.stats), used: this.used.slice(), bestStage: this.bestStage, usedEv: this.usedEv.slice(), tally: Object.assign({}, this.tally), ideal: this.ideal, usedTalk: this.usedTalk.slice(), ghostN: this.ghostN, chLog: this.chLog.slice() }; }
     /* 능력·성격으로 열리고 잠기는 보기: 표시용 tag와 lock을 붙인다. pers가 안 맞으면 null(아예 안 보임) */
     gateOpt(it, req, pers) {
       if (pers) { const ps = [].concat(pers); if (!ps.includes(this.pers)) return null; const P0 = D.PERS[this.pers]; it.tag = `${P0.emo} ${P0.name} 전용`; it.tagc = 'pers'; }
@@ -90,7 +95,8 @@
 
     /* 장면 내놓기 */
     *ask(sc, items) {
-      const choices = items.map((it) => ({ t: it.t, sub: it.sub || '', emo: it.emo || '', tag: it.tag || '', tagc: it.tagc || '', lock: !!it.lock }));
+      const choices = items.map((it) => ({ t: it.t, sub: it.sub || '', emo: it.emo || '', tag: it.tag || '', tagc: it.tagc || '', lock: !!it.lock, aux: it.aux }));
+      if (!sc.mono && D.MONO[sc.kind] && this.rnd() < T.monoP) sc.mono = this.pickR(D.MONO[sc.kind]);
       const full = items.map((it) => (it.lock ? -99 : valOf(it.score(this.P || {}))));
       const known = items.map((it) => (it.lock ? -99 : valOf(it.score(this.Pk))));
       sc.choices = choices;
@@ -129,12 +135,32 @@
       this.stageLog.push({ label: label || lp.label || '', d, gap: label ? 0 : lp.gap || 0, best: label ? '' : lp.best || '' });
     }
     /* 관문 통과 확률(굴리지 않고 계산만). 분위기 막대와 실제 관문이 같은 식을 쓴다. */
-    gateP(key) {
+    gateP(key, raw) {
       const extra = { meet: 0.02 * (this.stats.style - 3), chat: 0.02 * (this.stats.talk - 3), confess: this.confessDelay ? -0.2 : 0 }[key] || 0;
-      let p = T.gateBase[key] + T.gateK * (this.preDate ? this.preEff() : this.sA) + T.gateLuck + 0.012 * (this.stats.mind - 3) + extra - this.flags.red * T.redPenalty - (this.flags.caught ? 0.25 : 0);
+      const I = T.ideal[this.ideal], late = key === 'date2' || key === 'confess';
+      let p = (late ? I.gate + I.own * (this.stats.style - 3) : 0) + T.gateBase[key] + T.gateK * (this.preDate ? this.preEff() : this.sA) + T.gateLuck + 0.012 * (this.stats.mind - 3) + extra - this.flags.red * T.redPenalty - (this.flags.caught ? 0.25 : 0);
       if (key === 'confess') p += T.confessTotalK * this.A + D.PERS[this.pers].conf;
-      return clamp(p, 0.03, 0.95);
+      return raw ? p : clamp(p, 0.03, key === 'date1' ? T.afterMax : 0.95);
     }
+    /* 이상형 4·5점: 만남 자체가 꼬일 확률(본인 외모가 높으면 줄어든다) */
+    lookMissP() { const I = T.ideal[this.ideal]; return clamp(I.meet - I.ownMeet * (this.stats.style - 3), 0, 0.9); }
+    /* 한 판 안에서 안 나온 것 하나 고르기(톡 말 묶음·장소 순간). 다 썼으면 null */
+    pickFresh(list) { const left = list.filter((x) => !this.usedTalk.includes(x.id)); if (!left.length) return null; const x = this.pickR(left); this.usedTalk.push(x.id); return x; }
+    /* 모솔 함정 보기: 돌발상황 보기와 같은 형식(C). 성공 확률로 굴려 반응 글과 호감이 갈린다 */
+    trapP(c, P) { if (c.o.early) return clamp(T.early.k * (this.sA - T.early.from), 0, T.early.max); return this.evP(c, P); }
+    trapItem(c) { return this.gateOpt({ t: this.fm(c.t), c, score: (P) => { const p = this.trapP(c, P); return { d: (p * c.wa + (1 - p) * c.la) * T.trapScale }; } }, c.o.req, c.o.pers); }
+    resolveTrap(c, where) {
+      const win = this.rnd() < this.trapP(c, this.P);
+      const d = (win ? c.wa : c.la) * T.trapScale;
+      const txt = this.fm(win ? c.w : c.l);
+      this.sA += d; this.A += d;
+      this.logPick(d);
+      this.pre.push({ who: 'out', t: txt, win, k: win ? 'good' : 'bad', d });
+      const lab = this.fm(c.t).replace(/\x22/g, '');
+      if (!win && c.la <= -1) this.note(c.la * T.trapScale, 'rush', `${where}에서 「${lab.slice(0, 30)}」를 고른 순간 호감 ${(c.la * T.trapScale).toFixed(1)}. ${txt.slice(0, 46)}…`);
+      return win;
+    }
+    *trapScene(sc, chs, where) { const items = chs.map((c) => this.trapItem(c)).filter(Boolean); const i = yield* this.ask(sc, items); const c = items[i].c; return { c, win: this.resolveTrap(c, where) }; }
     /* 그림용 정보: 차림·장소·성별(화면의 픽셀 그림이 쓴다) */
     look() { return { gender: this.gender, pers: this.pers, outfit: this.outfit ? this.outfit.id : null, place: this.venue ? "v:" + this.venue : this.route ? "r:" + this.route.id : "home", partner: this.person ? this.person.id : null }; }
     preEff() { return T.preCarry * clamp(this.sA, -4, 6); }
@@ -147,21 +173,21 @@
     apply(res, extraNoise) {
       const r = typeof res === 'number' ? { d: res, w: [] } : res;
       const d = r.d + (this.rnd() - 0.5) * 2 * T.noise * (extraNoise === undefined ? 1 : extraNoise);
-      this.sA += d; this.A += d;
+      this.sA += d; this.A += d; this.lastD = d;
       this.logPick(d);
       (r.w || []).forEach((w) => this.note(w.d, w.key, w.text));
       return d;
     }
-    react(d, type) {
+    react(d, type, tk) {
       const k = d >= 1 ? 'good' : d >= -0.3 ? 'mid' : 'bad';
       if (type === 'chat') {
-        let t = this.pickR(D.CHATREACT[k]);
+        let t = tk && tk.re && tk.re[k] && this.rnd() < 0.6 ? this.fm(tk.re[k]) : this.pickR(D.CHATREACT[k]);
         if (this.person.facts.includes('emoji:y')) t += ' ' + this.pickR(D.EMO_Y);
-        return { who: 'them', t, k };
+        return { who: 'them', t, k, d };
       }
       const own = D.PREACT && this.person && D.PREACT[this.person.id] && D.PREACT[this.person.id][k];
-      if (own && own.length && this.rnd() < 0.45) return { who: 'react', t: this.fm(this.pickR(own)), k };
-      return { who: 'react', t: this.fm(this.pickR(D.REACT[k])), k };
+      if (own && own.length && this.rnd() < 0.45) return { who: 'react', t: this.fm(this.pickR(own)), k, d };
+      return { who: 'react', t: this.fm(this.pickR(D.REACT[k])), k, d };
     }
 
     /* 점수 함수들: P는 전체 정보(full) 또는 아는 것만(known) */
@@ -272,10 +298,10 @@
       }
       return out;
     }
-    pmsg(extra) {
+    pmsg(extra, tail) {
       const P = this.person;
       let t = extra;
-      if (P.len === 'long') t += ' 이렇게 연락 주고받게 돼서 반갑고, 요즘은 퇴근 후에 동네 산책하는 게 낙이에요.';
+      if (P.len === 'long' && tail) t += tail;
       if (P.facts.includes('emoji:y')) t += ' ' + this.pickR(D.EMO_Y);
       return this.fm(t);
     }
@@ -285,9 +311,9 @@
       const sA0 = this.sA, red0 = this.flags.red, log0 = this.stageLog, carry0 = this.sAStart || 0;
       const p = this.gateP(key);
       this.curGate = null;
-      const stageIdx = { meet: 1, chat: 2, date1: 3, ask: 4, date2: 5, confess: 6 }[key];
+      const stageIdx = { date1: 4, date2: 5, confess: 6 }[key];
       const ok = this.rnd() < p;
-      this.gateLog.push({ key, p, ok });
+      this.gateLog.push({ key, p, ok, sA: sA0 });
       this.flags.red = 0;
       const carry = 0.3 * clamp(this.sA, -3, 6);
       const notes = this.notes;
@@ -298,9 +324,7 @@
         return true;
       }
       this.failKey = key;
-      const rest = p - T.gateK * sA0;
-      const unclamped = Math.abs(p - 0.03) > 1e-9 && Math.abs(p - 0.95) > 1e-9;
-      const need = unclamped ? (0.7 - rest) / T.gateK : sA0 + 1;
+      const need = (0.7 - (this.gateP(key, true) - T.gateK * sA0)) / T.gateK; // 70% 확률로 넘는 데 필요했던 호감(잘리기 전 식으로)
       this.failInfo = { key, p, sA: sA0, need, carry: carry0, red: red0, log: log0 };
       this.failNotes = notes;
       this.failStage = key;
@@ -310,15 +334,16 @@
       let worst = null;
       (this.failNotes || []).forEach((n) => { if (!worst || n.d < worst.d) worst = n; });
       if (this.flags.caughtNote) worst = this.flags.caughtNote;
-      if (worst && worst.d <= -0.3) return worst;
       const fi = this.failInfo;
+      if (worst && (worst.d <= -1.5 || (worst.d <= -0.3 && !(fi && fi.p < 0.5)))) return worst;
       if (fi && fi.p < 0.7) {
         const gap = (fi.log || []).reduce((m, x) => (x.gap > (m ? m.gap : 0.4) ? x : m), null);
         const pc = Math.round(fi.p * 100);
-        const more = gap ? ` 가장 아쉬운 선택은 「${gap.label.slice(0, 22)}」였다. 「${gap.best.slice(0, 22)}」 쪽이 더 잘 맞았다.` : '';
-        return { key: 'short', text: `호감이 모자랐다. 이 관문을 넘을 확률은 ${pc}%뿐이었다.${more}` };
+        const more = gap ? ` 가장 아쉬운 선택은 「${gap.label.slice(0, 22)}」였다. 「${gap.best.slice(0, 22)}」 쪽이 더 잘 맞았다.` : worst ? ` 제일 크게 깎인 순간: ${worst.text}` : '';
+        return { key: 'short', text: `나는 "분위기 좋았다"고 믿었지만, ${STAGE_NM[fi.key]} 판정을 넘기엔 호감이 모자랐다. 통과 확률 ${pc}%.${more}` };
       }
-      return { key: 'luck', text: `선택은 나쁘지 않았다. 통과 확률 ${fi ? Math.round(fi.p * 100) : '?'}%였는데 운이 따라주지 않았다.` };
+      const nm = fi ? STAGE_NM[fi.key] : '';
+      return { key: 'luck', text: `나는 "오늘 완벽했다"고 생각했다. 실제로도 나쁘지 않았다. 그래도 ${nm} 판정은 ${fi ? Math.round(fi.p * 100) : '?'}% 확률이었고, 남은 ${fi ? 100 - Math.round(fi.p * 100) : '?'}%에 걸렸다. 그 확률을 올리는 법은 아래에 적었다.` };
     }
     /* 실패 화면에 보여 줄 구체적인 내역 */
     failDetail() {
@@ -331,10 +356,15 @@
       if (fi.carry > 0.05) lines.push(`▲ 앞 단계에서 이어 온 호감 +${f1(fi.carry)}`);
       else if (fi.carry < -0.05) lines.push(`▼ 앞 단계(첫 만남·톡)에서 이어 온 분위기 ${f1(fi.carry)}`);
       const sorted = fi.log.slice().sort((a, b) => a.d - b.d);
-      const sh = (x) => `「${x.label.replace(/^[^가-힣A-Za-z0-9"']+/, '').slice(0, 20)}」`;
+      const sh = (x) => `「${x.label.replace(/^[^가-힣A-Za-z0-9"']+/, '').slice(0, 30)}」`;
       sorted.filter((x) => x.d < 0.3).slice(0, 2).forEach((x) => lines.push(`▼ ${sh(x)} ${f1(x.d)}`));
       sorted.slice().reverse().filter((x) => x.d >= 0.8).slice(0, 2).forEach((x) => lines.push(`▲ ${sh(x)} +${f1(x.d)}`));
       if (fi.red > 0) lines.push('▼ 크게 망한 사건이 있어 이 관문 확률이 더 깎였다.');
+      if (fi.key === 'confess') lines.push(`이번 기회 전체에 쌓인 호감 ${f1(this.A)}점 → 고백 확률 ${this.A >= 0 ? '+' : ''}${Math.round(T.confessTotalK * this.A * 100)}%p. 고백은 이 누적 호감이 가장 크게 좌우한다.`);
+      const I = T.ideal[this.ideal];
+      if ((fi.key === 'date2' || fi.key === 'confess') && I.gate + I.own * (this.stats.style - 3) < -0.005) lines.push(`▼ 이상형 ${this.ideal}점 눈높이 때문에 이 판정이 ${Math.round(-(I.gate + I.own * (this.stats.style - 3)) * 100)}%p 깎였다. (본인 외모 ${this.stats.style})`);
+      lines.push('지나온 판정: ' + this.gateLog.map((g) => `${STAGE_NM[g.key]} ${Math.round(g.p * 100)}% ${g.ok ? '통과' : '탈락'}`).join(' → '));
+      if (D.RAISE[fi.key]) lines.push('올리는 법: ' + D.RAISE[fi.key]);
       return lines;
     }
     *failScene(stageKey, reasonOverride) {
@@ -343,14 +373,17 @@
       this.rec.fails[r.key] = (this.rec.fails[r.key] || 0) + 1;
       const tip = F.tip;
       if (!this.tips.has(r.key)) { this.tips.add(r.key); this.rec.newTips.push(r.key); }
-      const closers = D.CLOSER[stageKey] || D.CLOSER.chat;
+      const closers = D.CLOSER[stageKey] || D.CLOSER.approach;
       const rej = D.REJ[this.person ? this.person.id : 'maru'];
       const lines = [];
       lines.push(this.fm(this.pickR(closers)));
       if (this.person && ['confess', 'date2', 'ask'].includes(stageKey) && this.rnd() < 0.6) lines.push(this.pickR(rej));
       const left = T.maxChances - this.chance;
-      const detail = !reasonOverride && this.failInfo && this.failInfo.key === stageKey ? this.failDetail() : null;
+      let detail = !reasonOverride && this.failInfo && this.failInfo.key === stageKey ? this.failDetail() : null;
+      if (!detail && D.RAISE[stageKey]) detail = ['올리는 법: ' + D.RAISE[stageKey]];
+      if (D.INNER[stageKey]) lines.push(this.fm(this.pickR(D.INNER[stageKey])));
       this.failInfo = null;
+      this.chLog.push(`${this.chance}번째(${this.age()}살 ${this.season()}) ${this.person ? this.person.name : '만남 불발'} · ${STAGE_NM[stageKey] || stageKey}에서 끝 · ${F.name}`);
       yield* this.info({ kind: 'fail', title: '이번 기회는 여기까지', emo: F.emo, type: F.name, key: r.key, lines, reason: r.text, detail, tip, newTip: this.rec.newTips.includes(r.key), left }, left > 0 ? `다음 기회로 (남은 기회 ${left}번)` : '3년을 마무리한다');
     }
     eventFail(key) {
@@ -360,24 +393,28 @@
 
     /* 큰 흐름 */
     *main() {
+      if (this.chance === 1 && !this.usedEv.length) { const P0 = D.PERS[this.pers], I0 = D.IDEAL[this.ideal]; this.pre.push({ who: 'mono', t: `이번 판의 나: ${P0.emo} ${P0.name}. ${P0.desc}` }, { who: 'mono', t: `고른 이상형: ${I0.emo} 외모 ${this.ideal}점 「${I0.name}」. ${I0.desc}` }); }
       while (this.chance <= T.maxChances) {
         if (this.chance > 1 && !this.skipCare) yield* this.selfCare();
         this.skipCare = false;
         const r = yield* this.chanceFlow();
         if (r.success) {
-          this.result = { success: true, partner: this.person.id, chance: this.chance };
+          this.result = { success: true, partner: this.person.id, chance: this.chance, early: !!r.early, ideal: this.ideal };
           this.rec.endings['win:' + this.person.id] = 1;
-          const P = this.person;
-          const lines = [this.fm(P.win), D.SUCCESS_EPI[this.pers]];
+          const P = this.person, IE = D.IDEAL_END[this.ideal];
+          const lines = [r.early ? this.fm('첫 데이트 날 고백해서 성공한, 연애 글에도 없는 경우다. {n}도 나중에 "그날 왜 받아 줬는지 모르겠다"고 했다.') : this.fm(P.win), D.SUCCESS_EPI[this.pers]];
           if (this.poopCount() > 0) lines.push(D.WIN_POOP);
-          lines.push(`${this.age()}살 ${this.season()}, ${this.chance}번째 기회에서 성공했다.`);
-          yield* this.info({ kind: 'end', win: true, title: '모솔 탈출!', emo: '🎉', lines, partner: { name: P.name, emo: P.emo[this.gender === 'm' ? 0 : 1], job: P.job }, endKey: 'win:' + P.id }, '엔딩 도감 보기');
+          lines.push(...IE.lines.map((l) => this.fm(l)));
+          lines.push(`${this.age()}살 ${this.season()}, ${this.chance}번째 기회에서 성공했다. (이상형 외모 ${this.ideal}점)`);
+          if (this.chLog.length) lines.push('지나온 기회: ' + this.chLog.join(' / '));
+          yield* this.info({ kind: 'end', win: true, title: IE.title || '모솔 탈출!', emo: this.ideal === 1 ? '💔' : '🎉', lines, partner: { name: P.name, emo: P.emo[this.gender === 'm' ? 0 : 1], job: P.job }, endKey: 'win:' + P.id }, '엔딩 도감 보기');
           return;
         }
         this.chance++;
       }
       // 특별 실패 엔딩(판에서 벌어진 일로 정해진다) → 없으면 얼마나 멀리 갔는지로
-      const sp = this.poopCount() >= T.legendEnd ? 'legend' : this.tally.friend >= 2 ? 'friends' : this.usedEv.length >= T.chaosEnd ? 'chaos' : null;
+      // 1213night: 급똥이 한 판 최대 2번이라 '화장실의 전설'이 거의 모든 판에 나오지 않게, 두 번째 만남을 넘겨 본 판은 '아슬아슬'이 먼저다
+      const sp = this.bestStage >= 5 ? null : this.poopCount() >= T.legendEnd ? 'legend' : this.tally.friend >= 2 ? 'friends' : this.usedEv.length >= T.chaosEnd ? 'chaos' : null;
       let key, title, emo, line;
       if (sp) { const X = D.FAILEND_SP[sp]; key = 'lose:' + sp; title = X.title; emo = X.emo; line = this.pickR(X.lines); }
       else {
@@ -387,7 +424,7 @@
       this.person = null; this.route = null; this.venue = null; this.outfit = null; this.curGate = null;
       this.result = { success: false, end: key };
       this.rec.endings[key] = 1;
-      yield* this.info({ kind: 'end', head: '28살 봄 · 3년이 지났다', win: false, title, emo, lines: [line, `이번 판에 겪은 돌발상황 ${this.usedEv.length}개.`], endKey: key }, '엔딩 도감 보기');
+      yield* this.info({ kind: 'end', head: '28살 봄 · 3년이 지났다', win: false, title, emo, lines: [line, `이번 판에 겪은 돌발상황 ${this.usedEv.length}개. 이상형 외모 ${this.ideal}점.`, '여섯 번의 기회:', ...this.chLog], endKey: key }, '엔딩 도감 보기');
     }
     poopCount() { return this.usedEv.filter((id) => { const e = D.EVENTS.find((x) => x.id === id); return e && e.fam === 'poop'; }).length; }
 
@@ -407,7 +444,7 @@
         const reqs = this.shuffle(pool.filter((a) => a.req)).slice(0, 1);
         const rest = this.shuffle(pool.filter((a) => !a.pers && !a.req)).slice(0, 5 - mine.length - reqs.length);
         const list = [...mine, ...reqs, ...rest];
-        const items = list.map((a) => this.gateOpt({ t: `${a.emo} ${a.t}`, sub: a.sub, a, score: () => this.careScore(a) }, a.req, a.pers));
+        const items = list.map((a) => this.gateOpt({ t: `${a.emo} ${a.t}`, sub: a.sub, a, aux: a.outs.reduce((x, o) => x + o.p * (o.eff.style || 0), 0), score: () => this.careScore(a) }, a.req, a.pers));
         this.person = null; this.thread = null; this.curGate = null; this.route = null; this.venue = null; this.outfit = null;
         const i = yield* this.ask({ kind: 'care', title: round === 0 ? '다음 기회까지 6개월, 뭘 하며 보낼까?' : '남은 시간에 하나 더', text: '고른 활동에 따라 능력이 오르내린다. 가끔 부작용이 있다(능력 1~8).', head }, items);
         const a = items[i].a;
@@ -432,6 +469,12 @@
       });
       const ri = yield* this.ask({ kind: 'route', title: '기회가 왔다. 어떻게 만날까?', text: `${this.weather.t}. 이번 기회에 쓸 방법을 고른다. 나랑 안 맞는 길이면 첫 만남부터 꼬인다.` }, routeItems);
       this.route = D.ROUTES[ri];
+      // 이상형 4·5점: 만남 자체가 꼬일 수 있다(3점 이하는 매 기회 첫 데이트까지 반드시 간다)
+      if (this.lookMissP() > 0 && this.rnd() < this.lookMissP()) {
+        this.pre.push({ who: 'out', t: this.ideal >= 5 ? D.LOOKMISS[this.route.id] : D.LOOKMISS4, win: false, k: 'bad' });
+        yield* this.failScene('lookmeet', { key: 'lookmeet', text: `이상형 ${this.ideal}점은 만남부터 ${Math.round(this.lookMissP() * 100)}% 확률로 꼬인다(본인 외모 ${this.stats.style}). 이번엔 그 확률에 걸렸다.` });
+        return { success: false };
+      }
       const missed = this.rnd() >= this.approachP(this.route);
       this.bestStage = Math.max(this.bestStage, 1);
       let pool = D.PEOPLE.filter((p) => p.routes.includes(this.route.id) && !this.used.includes(p.id));
@@ -440,6 +483,7 @@
       this.person = this.pickR(pool);
       this.used.push(this.person.id);
       this.P = fromFacts(this.person.facts);
+      this.pre.push({ who: 'mono', t: this.fm(D.IDEAL[this.ideal].look) });
       this.curGate = 'date1'; this.preDate = true; // 첫 데이트 전: 관문 없음, 쌓인 호감의 일부(preCarry)만 첫 데이트로 이어진다
       if (missed) {
         this.pre.push({ who: 'out', t: this.route.lose, win: false });
@@ -470,21 +514,22 @@
       this.thread = [];
       const greet = { friend: '안녕하세요, 소개받은 {n이에요}. 아까 즐거웠어요.', app: '안녕하세요! 앱에서 매칭된 {n이에요}. 아까 잘 들어가셨어요?', hunt: '안녕하세요. 아까 번호 알려 드린 {n이에요}.', club: '안녕하세요, 모임에서 인사했던 {n이에요}.', wedding: '안녕하세요, 결혼식에서 뵌 {n이에요}.' }[this.route.id];
       this.person.facts.filter((f) => f.startsWith('len:') || f.startsWith('emoji:')).forEach((f) => this.known.add(f));
+      const tk = this.pickFresh(D.TALK1) || this.pickR(D.TALK1);
       this.thread.push({ who: 'them', t: this.pmsg(greet) });
-      const c1 = D.CHAT1;
-      const c1i = c1.map((o) => this.gateOpt({ t: o.t, sub: o.sub || '', o, score: (P) => this.scoreChat(o, P) }, o.req, o.pers)).filter(Boolean);
-      const i1 = yield* this.ask({ kind: 'chat', title: '첫 톡, 뭐라고 답할까?', text: '상대 톡 스타일과 내 답장의 박자가 맞아야 한다.' }, c1i);
+      this.thread.push({ who: 'them', t: this.pmsg(tk.them, tk.tail) });
+      const c1i = this.shuffle(tk.opts).concat(D.TALK1_EXTRA).map((o) => this.gateOpt({ t: o.t, sub: o.sub || '', o, score: (P) => this.scoreChat(o, P) }, o.req, o.pers)).filter(Boolean);
+      const i1 = yield* this.ask({ kind: 'chat', title: '첫 톡, 뭐라고 답할까?', text: '상대 톡 스타일(길이·이모티콘·답장 속도)과 내 답장의 박자가 맞아야 한다.' }, c1i);
       const o1 = c1i[i1].o;
       this.thread.push({ who: 'me', t: o1.t, sub: o1.sub });
       const d1 = this.apply(this.scoreChat(o1, this.P));
       this.known.add('speed:' + this.person.facts.find((f) => f.startsWith('speed:')).slice(6));
       this.thread.push({ who: 'sys', t: this.person.facts.includes('speed:fast') ? '— 상대는 1분 만에 답장했다 —' : '— 상대는 5시간 뒤에 답장했다 —' });
-      this.thread.push(this.react(d1, 'chat'));
+      this.thread.push(this.react(d1, 'chat', tk));
       const rv = this.reveal(1, '');
       const t2 = this.pickR(['weekend', 'work', 'money', 'contact']);
       this.t1 = t2;
       const V2 = D.VAL[t2];
-      this.thread.push({ who: 'them', t: this.fm('그런데요, ' + V2.q) });
+      this.thread.push({ who: 'them', t: this.fm(this.pickR(D.VAL_LEAD) + V2.q) });
       const i2 = yield* this.ask({ kind: 'chat', title: '가치관 질문이 날아왔다', text: '정답이 하나로 정해져 있지 않다. 한 번 한 말은 기억해야 한다.' },
         V2.opts.map((t, k) => ({ t, score: (P) => this.scoreVal(t2, k, P, false) })).concat([{ t: '"음… 글쎄요 ㅎㅎ" 얼버무린다', score: (P) => this.scoreVal(t2, 4, P, false) }]));
       this.thread.push({ who: 'me', t: i2 < 4 ? V2.opts[i2] : '음… 글쎄요 ㅎㅎ' });
@@ -496,8 +541,10 @@
       const pg = this.person.facts.includes('speed:slow') ? 0.55 : 0.35;
       if (this.rnd() < pg) {
         this.thread.push({ who: 'sys', t: '— 읽음 표시가 떴는데 답이 없다. 하루가 지났다 —' });
-        const gi = yield* this.ask({ kind: 'chat', title: '읽씹이다', text: this.fm('{n의} 답이 오지 않는다. 어떻게 할까?') }, D.GHOST.map((g) => ({ t: g.t, g, score: (P) => this.scoreGhost(g, P) })));
-        const g = D.GHOST[gi];
+        const gv = this.ghostN++ % 3;
+        const GH = Object.keys(D.GHOST_T).map((kind) => ({ kind, t: D.GHOST_T[kind][gv] }));
+        const gi = yield* this.ask({ kind: 'chat', title: '읽씹이다', text: this.fm('{n의} 답이 오지 않는다. 어떻게 할까?') }, GH.map((g) => ({ t: g.t, g, score: (P) => this.scoreGhost(g, P) })));
+        const g = GH[gi];
         const dg = this.apply(this.scoreGhost(g, this.P));
         this.thread.push({ who: 'me', t: g.kind === 'quit' ? '(답장을 쓰다 지웠다. 마음을 접기로 했다)' : g.t });
         if (g.kind === 'quit') {
@@ -510,8 +557,9 @@
       }
       // 톡 돌발상황
       if (this.rnd() < T.evChat) { const keep = this.thread; this.thread = null; yield* this.eventBeat('chat'); this.thread = keep; }
-      const c3 = D.CHAT3;
-      this.thread.push({ who: 'them', t: this.fm(this.person.facts.includes('emoji:y') ? '이번 주에 한번 제대로 볼까요? ' + this.pickR(D.EMO_Y) : '이번 주에 한번 제대로 볼까요?') });
+      const tk3 = this.pickFresh(D.TALK3) || this.pickR(D.TALK3);
+      const c3 = this.shuffle(tk3.opts);
+      this.thread.push({ who: 'them', t: this.fm(this.person.facts.includes('emoji:y') ? tk3.them + ' ' + this.pickR(D.EMO_Y) : tk3.them) });
       const i3 = yield* this.ask({ kind: 'chat', title: '약속을 잡자', text: '첫 데이트 날짜를 어떻게 잡을까?' }, c3.map((o) => ({ t: o.t, score: (P) => this.scoreAppt(o, P) })));
       this.thread.push({ who: 'me', t: c3[i3].t });
       const d3 = this.apply(this.scoreAppt(c3[i3], this.P));
@@ -524,14 +572,16 @@
       const carry = this.preEff(); this.preDate = false;
       this.sA = carry; this.sAStart = carry; this.stageLog = [];
       this.pre.push({ who: 'pass', t: this.fm(`첫 데이트 날이 왔다. 첫 만남과 톡에서 쌓인 분위기: ${mv.emo} ${mv.label}`) });
-      yield* this.dateFlow(1);
-      if (!(yield* this.gate('date1', '첫 데이트 통과. 헤어질 때 {n은} 자꾸 뒤를 돌아봤다.'))) { yield* this.failScene('date1'); return { success: false }; }
-      // 5 애프터 잡기
-      this.curGate = 'ask';
-      const ai = yield* this.ask({ kind: 'ask', title: '애프터를 잡자', text: this.fm('집에 왔다. {n에게} 어떻게 연락할까?') }, D.ASK.map((a) => ({ t: a.t, score: (P) => this.scoreAsk(a, P) })));
-      const da = this.apply(this.scoreAsk(D.ASK[ai], this.P));
-      this.pre.push({ who: 'react', t: this.fm(da >= 1 ? '{n}에게서 곧바로 답이 왔다. "좋아요!"' : da <= -0.3 ? '{n}의 답이 한참 뒤에 왔다. "네… 시간 봐서요."' : '{n}의 답이 왔다. "네 그래요~"') });
-      if (!(yield* this.gate('ask', '애프터 약속이 잡혔다!'))) { yield* this.failScene('ask'); return { success: false }; }
+      if ((yield* this.dateFlow(1)) === 'early') return { success: true, early: true };
+      // 5 애프터 잡기: 연락 방식도 첫 데이트 호감에 더해지고, 그다음 한 번만 판정한다(진짜 박살낸 판만 떨어진다)
+      const askIt = D.ASK.map((a) => ({ t: a.t, a, score: (P) => this.scoreAsk(a, P) })).concat([this.trapItem(this.pickR(D.ASK_TRAP))]);
+      const ai = yield* this.ask({ kind: 'ask', title: '애프터를 잡자', text: this.fm('집에 왔다. {n에게} 어떻게 연락할까?') }, askIt);
+      if (askIt[ai].c) this.resolveTrap(askIt[ai].c, '애프터 연락');
+      else {
+        const da = this.apply(this.scoreAsk(askIt[ai].a, this.P));
+        this.pre.push({ who: 'react', t: this.fm(da >= 1 ? '{n}에게서 곧바로 답이 왔다. "좋아요!"' : da <= -0.3 ? '{n}의 답이 한참 뒤에 왔다. "네… 시간 봐서요."' : '{n}의 답이 왔다. "네 그래요~"'), k: da >= 1 ? 'good' : da <= -0.3 ? 'bad' : 'mid', d: da });
+      }
+      if (!(yield* this.gate('date1', '애프터 약속이 잡혔다! {n은} 헤어질 때 자꾸 뒤를 돌아봤었다.'))) { yield* this.failScene('date1'); return { success: false }; }
       // 6 두 번째 만남
       yield* this.dateFlow(2);
       if (!(yield* this.gate('date2', '두 번째 만남 통과. 둘 사이의 거리가 한 뼘 가까워졌다.'))) { yield* this.failScene('date2'); return { success: false }; }
@@ -546,6 +596,7 @@
       if (ok) return { success: true };
       if (this.A >= 6 && this.rnd() < 0.45) {
         const P = this.person; this.rec.endings['friend:' + P.id] = 1; this.tally.friend++;
+        this.chLog.push(`${this.chance}번째(${this.age()}살 ${this.season()}) ${P.name} · 고백에서 끝 · 친구로 남음형`);
         yield* this.info({ kind: 'fail', title: '친구로 남음', emo: '🤝', type: '친구로 남음형', key: 'friend', lines: [this.fm(P.friend)], reason: '고백은 거절당했지만 마음은 통했다. 서로 좋은 사람이라는 건 확인했다.', tip: '좋은 사람이어도 설렘이 같지 않을 수 있다. 괜찮다.', left: T.maxChances - this.chance, endKey: 'friend:' + P.id }, T.maxChances > this.chance ? `다음 기회로 (남은 기회 ${T.maxChances - this.chance}번)` : '3년을 마무리한다');
         return { success: false };
       }
@@ -605,6 +656,9 @@
       this.broke = v.cost >= this.stats.money && v.cost > 0;
       this.pre.push({ who: 'out', t: v.line });
       this.pre.push(this.react(dv));
+      // 장소마다 터지는 모솔의 순간(손 덥석 같은 성급한 보기가 섞여 있다)
+      const mom = this.pickFresh(D.MOMENTS.filter((m) => m.venue === v.id));
+      if (mom) yield* this.trapScene({ kind: 'moment', title: `${v.emo} ${v.t}, 그 순간`, text: this.fm(mom.text) }, mom.ch, v.t);
       if (n === 1) {
         yield* this.topicBeat();
         yield* this.valueBeat(false);
@@ -617,12 +671,21 @@
         yield* this.eventBeat('after');
         if (this.rnd() < T.evDate2b) yield* this.eventBeat('date');
       }
-      const pays = D.PAY.map((p) => this.gateOpt({ t: p.t, p, score: (P) => this.scorePay(p, P) }, p.req, p.pers)).filter(Boolean);
+      const pays = D.PAY.map((p) => this.gateOpt({ t: p.t, p, score: (P) => this.scorePay(p, P) }, p.req, p.pers)).filter(Boolean).concat([this.trapItem(this.pickR(D.PAY_TRAP))].filter(Boolean));
       const pi = yield* this.ask({ kind: 'pay', title: '계산의 순간', text: this.fm(`계산서가 도착했다. {n은} 지갑을 보는 듯 마는 듯하다.${this.broke ? ' (내 카드 사정이 불안하다…)' : ''}`) }, pays);
-      const pay = pays[pi].p;
-      const dp = this.apply(this.scorePay(pay, this.P));
-      this.pre.push(this.react(dp));
-      if (pay.kind === 'pay' && this.broke && !this.usedEv.includes('card')) { this.usedEv.push('card'); yield* this.runEvent(D.EVENTS.find((e) => e.id === 'card')); }
+      if (pays[pi].c) this.resolveTrap(pays[pi].c, '계산대');
+      else {
+        const pay = pays[pi].p;
+        const dp = this.apply(this.scorePay(pay, this.P));
+        this.pre.push(this.react(dp));
+        if (pay.kind === 'pay' && this.broke && !this.usedEv.includes('card')) { this.usedEv.push('card'); yield* this.runEvent(D.EVENTS.find((e) => e.id === 'card')); }
+      }
+      // 첫 데이트가 끝날 때: "오늘 고백해 볼까" 같은 김칫국 보기
+      if (n === 1) {
+        const mv = this.moodNow();
+        const r = yield* this.trapScene({ kind: 'parting', title: '첫 데이트가 끝나 간다', text: this.fm(`헤어질 시간이다. 분위기 ${mv.emo} ${mv.label}. 내 기준으로는 오늘 완벽했다. 어떻게 헤어질까?`) }, D.PARTING, '첫 데이트 끝');
+        if (r.c.o.early && r.win) return 'early';
+      }
     }
     scorePay(p, P) {
       const w = []; let d = p.base;
@@ -634,9 +697,13 @@
     }
     *topicBeat() {
       const ts = this.shuffle(D.TOPICS).slice(0, 5);
-      const ti = yield* this.ask({ kind: 'topic', title: '무슨 얘기를 할까?', text: this.fm('대화가 이어져야 한다. {n}의 관심사를 떠올려 보자.') }, ts.map((tp) => ({ t: tp.t, sub: tp.s, score: (P) => this.scoreTopic(tp, P) })));
-      const d = this.apply(this.scoreTopic(ts[ti], this.P));
-      this.pre.push(this.react(d));
+      const items = ts.map((tp) => ({ t: tp.t, sub: tp.s, tp, score: (P) => this.scoreTopic(tp, P) }));
+      const left = D.TOPIC_TRAP.filter((c) => !this.usedTalk.includes(c.t));
+      const trap = left.length ? this.trapItem(this.pickR(left)) : null;
+      if (trap) items.splice(Math.floor(this.rnd() * (items.length + 1)), 0, trap);
+      const ti = yield* this.ask({ kind: 'topic', title: '무슨 얘기를 할까?', text: this.fm('대화가 이어져야 한다. {n}의 관심사를 떠올려 보자.') }, items);
+      if (items[ti].c) { this.usedTalk.push(items[ti].c.t); this.resolveTrap(items[ti].c, '대화'); }
+      else { const d = this.apply(this.scoreTopic(items[ti].tp, this.P)); this.pre.push(this.react(d)); }
       this.pre.push(...this.reveal(1, this.fm('{n}:')));
     }
     *valueBeat(callback) {
@@ -670,14 +737,15 @@
     }
     pickW(a) { const tot = a.reduce((s, e) => s + (e.w || 1), 0); let x = this.rnd() * tot; for (const e of a) { x -= e.w || 1; if (x < 0) return e; } return a[a.length - 1]; }
     *eventBeat(stage) {
-      const fresh = (st) => D.EVENTS.filter((e) => e.stage === st && !this.usedEv.includes(e.id) && this.evFits(e));
+      const noPoop = this.poopCount() >= T.poopMax; // 급똥 계열은 한 판에 poopMax번까지
+      const fresh = (st) => D.EVENTS.filter((e) => e.stage === st && !this.usedEv.includes(e.id) && this.evFits(e) && !(noPoop && e.fam === 'poop'));
       let pool = fresh(stage);
       const ocPool = pool.filter((e) => e.oc && e.oc === this.oc);
       pool = pool.filter((e) => !e.oc);
       if (stage === 'date' && this.oc && !this.ocDone && ocPool.length) { pool = ocPool; this.ocDone = true; }
       if (!pool.length && stage !== 'date') pool = fresh('date').filter((e) => !e.oc);
       let ev = pool.length ? this.pickW(pool) : null;
-      if (this.forceEv) { const f = D.EVENTS.find((e) => e.id === this.forceEv); if (f && (f.stage === stage || !f.stage)) { ev = f; this.forceEv = null; } } // 시험용: ?force=사건id 는 그 사건의 단계가 올 때 한 번 터진다
+      if (this.forceEv) { const f = D.EVENTS.find((e) => e.id === this.forceEv); if (f && (f.stage === stage || !f.stage) && !(noPoop && f.fam === 'poop')) { ev = f; this.forceEv = null; } } // 시험용: ?force=사건id 는 그 사건의 단계가 올 때 한 번 터진다
       if (!ev) return;
       this.usedEv.push(ev.id);
       yield* this.runEvent(ev);

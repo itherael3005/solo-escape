@@ -78,3 +78,11 @@ h2 { font-size: 19px; margin: 6px 0 8px; }
 .opline { min-height: 4.8em; background: #2a1e22; color: #fff7e8; border-radius: 12px; padding: 12px 14px; font-size: 16px; line-height: 1.6; }
 .opnav { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .opnav .btn { width: auto; padding: 8px 14px; font-size: 14px; min-height: 44px; }
+
+/* 1213night: 주인공 속마음, 호감 오르내림 표시, 이상형 고르기 */
+.pre .mono { background: #f6efff; border-left: 4px solid #9b6bff; font-style: italic; }
+.monol { margin: 8px 0 0; padding: 7px 10px; background: #f6efff; border-radius: 10px; font-size: 13.5px; line-height: 1.5; color: #4a2d7a; font-style: italic; }
+.dlt { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 12px; font-weight: 800; font-style: normal; white-space: nowrap; }
+.dlt.up { background: #ffe0ea; color: #d6336c; } .dlt.dn { background: #e3e8ee; color: #44546a; }
+.ideal { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.ideal .pc { text-align: left; }
