@@ -5,8 +5,8 @@
 
   /* 난이도 숫자는 전부 여기 한 곳. 바꾸면 성공률이 달라진다(보고서 표 참고). */
   D.TUNE = {
-    gateBase: { meet: 0.4, chat: -0.7, date1: -0.7, ask: -0.45, date2: -0.85, confess: -0.85 }, // 관문 기본 통과 확률(음수 = 실력이 없으면 거의 못 넘음)
-    gateK: 0.2,        // 좋은 선택 1점이 통과 확률을 올리는 폭
+    gateBase: { date1: -0.8, ask: -0.6, date2: -1.25, confess: -1.3 }, // 관문 기본 통과 확률(음수 = 실력이 없으면 거의 못 넘음). 1213b부터 첫 데이트 전에는 관문이 없다
+    gateK: 0.22,       // 좋은 선택 1점이 통과 확률을 올리는 폭
     confessTotalK: 0.02, // 고백: 이번 기회 전체 호감이 주는 보너스
     approachScale: 1.0, // 만날 길 성공 확률 배율
     redPenalty: 0.1,    // 크게 망한 사건 1회당 다음 관문 감점
@@ -17,6 +17,12 @@
     cluesFriend: 3, cluesApp: 2, cluesClub: 1, cluesWedding: 1, cluesHunt: 0,
     tasteHint: { friend: 0.8, app: 1, hunt: 0.5, club: 0.8, wedding: 0.7 }, // 만날 길별로 옷 취향 단서가 나올 확률
     wrongPenalty: 1.0,  // 틀린 선택 점수 배율
+    approachMiss: -0.8, // 만날 길이 꼬였을 때(억지로 잡힌 만남) 깎이는 호감
+    preCarry: 0.5,      // 첫 만남·톡에서 쌓인 호감 중 첫 데이트로 이어지는 몫
+    evMeet: 1.0, evChat: 0.6, evDate1b: 0.35, evDate2b: 0.35, evConfess: 0.75, // 단계별 돌발상황이 터질 확률(첫 데이트 1번째·애프터 1번째는 항상)
+    evScale: 0.7,       // 돌발상황 결과가 호감에 주는 영향 배율
+    chaosEnd: 22,       // 한 판에 이만큼 사건을 겪으면 '사건 사고 수집가' 엔딩
+    legendEnd: 3,       // 급똥 계열을 이만큼 겪으면 '화장실의 전설' 엔딩
   };
 
   D.TONES = ['shy', 'bold', 'serious', 'playful', 'cool', 'warm'];
@@ -24,12 +30,12 @@
   D.OPP = { shy: 'bold', bold: 'shy', serious: 'playful', playful: 'serious', cool: 'warm', warm: 'cool' };
 
   D.PERS = {
-    shy: { emo: '🙈', name: '샤이한 사람', desc: '낯을 가리지만 속이 깊다. 톡에서 진심이 잘 통한다. 헌팅은 거의 불가능.', mod: { talk: -1, mind: 1 }, route: { hunt: -0.28, friend: 0.08, app: 0.04 }, chat: 0.7, ev: -0.08, conf: 0, val: 0.1 },
+    shy: { emo: '🙈', name: '샤이한 사람', desc: '낯을 가리지만 속이 깊다. 톡에서 진심이 잘 통한다. 헌팅은 거의 불가능.', mod: { talk: -1, mind: 1 }, route: { hunt: -0.28, friend: 0.08, app: 0.04 }, chat: 0.7, ev: -0.08, conf: 0.08, val: 0.1 },
     bold: { emo: '😎', name: '자신감 뿜뿜', desc: '일단 들이대고 본다. 헌팅·고백이 강하다. 톡은 과하기 쉽고 멘탈이 약하다.', mod: { talk: 1, mind: -1 }, route: { hunt: 0.25, club: 0.03, friend: -0.02 }, chat: -0.3, ev: 0.04, conf: 0.07, val: 0 },
-    serious: { emo: '🧐', name: '진지한 사람', desc: '소개·결혼식 같은 점잖은 자리에 강하다. 가치관 대화가 믿음직. 돌발에 뻣뻣하다.', mod: { money: 1, talk: -1 }, route: { friend: 0.06, wedding: 0.05, hunt: -0.1 }, chat: -0.1, ev: -0.1, conf: 0, val: 0.2 },
-    playful: { emo: '🤪', name: '장난꾸러기', desc: '웃기면 해결된다고 믿는다. 돌발상황에 강하다. 진지한 대화에서 약하다.', mod: { talk: 1, money: -1 }, route: { club: 0.08, hunt: 0.08, friend: -0.03 }, chat: 0.3, ev: 0.1, conf: 0.03, val: 0 },
-    cool: { emo: '😶', name: '무심한 사람', desc: '쿨한 척이 몸에 뱄다. 앱·톡은 편하지만 고백은 힘들고 정이 안 붙는다.', mod: { style: 1, talk: -1 }, route: { app: 0.1, hunt: -0.03, wedding: -0.04 }, chat: 0.2, ev: 0.08, conf: 0, val: 0.4 },
-    warm: { emo: '🥰', name: '다정한 사람', desc: '말 한마디가 따뜻하다. 모임·결혼식에 강하다. 헌팅은 못 한다.', mod: { mind: 1, style: -1 }, route: { wedding: 0.06, club: 0.05, hunt: -0.08 }, chat: 0.1, ev: 0, conf: 0, val: 0.2 },
+    serious: { emo: '🧐', name: '진지한 사람', desc: '소개·결혼식 같은 점잖은 자리에 강하다. 가치관 대화가 믿음직. 돌발에 뻣뻣하다.', mod: { money: 1, talk: -1 }, route: { friend: 0.06, wedding: 0.05, hunt: -0.1 }, chat: -0.1, ev: -0.1, conf: 0.06, val: 0.2 },
+    playful: { emo: '🤪', name: '장난꾸러기', desc: '웃기면 해결된다고 믿는다. 돌발상황에 강하다. 진지한 대화에서 약하다.', mod: { talk: 1, money: -1 }, route: { club: 0.08, hunt: 0.08, friend: -0.03 }, chat: 0.3, ev: 0.1, conf: -0.03, val: 0 },
+    cool: { emo: '😶', name: '무심한 사람', desc: '쿨한 척이 몸에 뱄다. 앱·톡은 편하지만 고백은 힘들고 정이 안 붙는다.', mod: { style: 1, talk: -1 }, route: { app: 0.1, hunt: -0.03, wedding: -0.04 }, chat: 0.2, ev: 0.08, conf: 0.07, val: 0.4 },
+    warm: { emo: '🥰', name: '다정한 사람', desc: '말 한마디가 따뜻하다. 모임·결혼식에 강하다. 헌팅은 못 한다.', mod: { mind: 1, style: -1 }, route: { wedding: 0.06, club: 0.05, hunt: -0.08 }, chat: 0.1, ev: 0, conf: -0.15, val: 0.2 },
   };
 
   D.STATS = { style: ['💈', '스타일'], talk: ['💬', '말솜씨'], fit: ['💪', '체력'], money: ['💰', '돈'], mind: ['🧘', '멘탈'] };
@@ -213,6 +219,16 @@
       wedding: '상대는 식 내내 뷔페 대신 따뜻한 국물만 마시며 숄을 여미고 있었다.',
     },
   };
+
+  /* 만날 길이 꼬였을 때도 사람은 만난다: 억지로 잡힌 만남 */
+  const RESCUE = {
+    friend: '그런데 친구가 미안했는지 다른 사람을 급히 불러냈다. "오늘 당장 된대. 기대는 하지 마." {n이} 숨을 헐떡이며 도착했다.',
+    app: '사흘 뒤 새벽, 자다가 잘못 누른 좋아요에 {n이} 매칭을 눌렀다. 서로 실수 같지만 일단 만나기로 했다.',
+    hunt: '도망치듯 들어간 카페가 만석이라 방금 그 사람과 합석하게 됐다. {n은} "아까 길 묻던 분 맞죠?"라고 물었다.',
+    club: '집에 가려는데 총무가 "{n} 씨도 혼자 남았네. 둘이 커피라도 마셔" 하며 등을 떠밀었다. 거절할 틈이 없었다.',
+    wedding: '뷔페 줄에서 마지막 갈비찜 한 조각을 {n과} 동시에 집었다. 둘 다 놓지 않았다. 어쩌다 같은 테이블에 앉게 됐다.',
+  };
+  D.ROUTES.forEach((r) => (r.rescue = RESCUE[r.id]));
 
   D.WEATHER = [{ id: 'sun', t: '맑음 ☀️' }, { id: 'rain', t: '비 ☔' }, { id: 'cold', t: '추움 🥶' }, { id: 'hot', t: '더움 🥵' }];
 
