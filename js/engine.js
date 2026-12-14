@@ -7,8 +7,13 @@
   const TN = D.TONE_NAME;
 
   function hasJong(s) { const c = s.charCodeAt(s.length - 1) - 0xac00; return c >= 0 && c % 28 !== 0; }
-  function fmt(s, P) {
-    if (!P || typeof s !== 'string') return s;
+  /* {r:키} = 만날 길마다 다른 말(D.RT, 없으면 _), {v1} = 첫 데이트 장소 짧은 이름 */
+  function fmt(s, P, X) {
+    if (typeof s !== 'string') return s;
+    X = X || {};
+    s = s.replace(/\{r:(\w+)\}/g, (m, k) => { const t = D.RT && D.RT[k]; return t ? (t[X.r] !== undefined ? t[X.r] : t._) : m; });
+    s = s.replace(/\{v1\}/g, () => (D.VSHORT && D.VSHORT[X.v1]) || '카페');
+    if (!P) return s;
     const n = P.name, j = hasJong(n);
     return s.replace(/\{n(은|이에요|이|을|과|의|도|에게)?\}/g, (m, suf) => {
       if (!suf) return n;
@@ -88,7 +93,7 @@
     advance(i) { const r = this.gen.next(i); if (r.done) { this.done = true; this.scene = null; } else this.scene = r.value; }
     pick(i) { this.rec.presses++; this.advance(i); return this.scene; }
     get Pk() { return fromFacts([...(this.known || [])]); }
-    fm(s) { return fmt(s, this.person); }
+    fm(s) { return fmt(s, this.person, { r: this.route ? this.route.id : null, v1: this.venue1 }); }
     age() { return 25 + Math.floor((this.chance - 1) / 2); }
     season() { return this.chance % 2 ? '봄' : '가을'; }
     headTitle() { return `${this.age()}살 ${this.season()} · 기회 ${this.chance}/${T.maxChances}`; }
@@ -459,7 +464,7 @@
     *chanceFlow() {
       this.failStage = null; this.A = 0; this.sA = 0; this.notes = []; this.stageLog = []; this.sAStart = 0; this.curGate = null; this.failInfo = null; this.flags = { red: 0, caught: false }; this.claims = {}; this.known = new Set(); this.thread = null; this.person = null; this.P = null; this.gateLog = [];
       this.weather = this.pickR(D.WEATHER);
-      this.oc = null; this.ocDone = false; this.venue = null; this.confessDelay = false; this.outfit = null; this.route = null;
+      this.oc = null; this.ocDone = false; this.venue = null; this.venue1 = null; this.confessDelay = false; this.outfit = null; this.route = null;
       // 1 만날 길: 어느 길이든 사람은 만난다. 길이 꼬이면 억지로 잡힌 만남이 되고 호감이 깎인 채 시작한다.
       const routeItems = D.ROUTES.map((r) => {
         const p = this.approachP(r);
@@ -503,10 +508,10 @@
       const form = this.route.ctx.form;
       let outs = this.shuffle(D.OUTFITS).slice(0, 6);
       if (!outs.some((o) => Math.abs(o.form - form) < 1)) outs[0] = D.OUTFITS.find((o) => Math.abs(o.form - form) < 1);
-      const oi = yield* this.ask({ kind: 'outfit', title: `코디: ${this.route.ctx.name}`, text: `날씨는 ${this.weather.t}. 어떻게 입고 갈까? 장소와 날씨는 알 수 있다. 상대 단서가 보였다면 곱씹어 보자. 잘못 입으면 그 차림으로 하루를 버텨야 한다.` }, outs.map((o) => ({ t: o.t, o, score: (P) => this.scoreOutfit(o, P) })));
+      const oi = yield* this.ask({ kind: 'outfit', title: `코디: ${this.route.ctx.name}`, text: this.fm(`{r:outfitQ} 날씨는 ${this.weather.t}. 장소와 날씨는 알 수 있다. 상대 단서가 보였다면 곱씹어 보자. 잘못 입으면 그 차림으로 하루를 버텨야 한다.`) }, outs.map((o) => ({ t: o.t, o, score: (P) => this.scoreOutfit(o, P) })));
       const o = outs[oi]; this.outfit = o;
       const d = this.apply(this.scoreOutfit(o, this.P));
-      this.pre.push({ who: 'react', t: this.fm(d >= 1 ? o.good : d <= -0.3 ? o.bad : '{n은} 옷을 한 번 훑어보더니 "안녕하세요"라고 했다. 무난했다.'), k: d >= 1 ? 'good' : d <= -0.3 ? 'bad' : 'mid' });
+      this.pre.push({ who: 'react', t: this.fm(d >= 1 ? o.good : d <= -0.3 ? o.bad : '{n은} 내 옷을 한 번 훑어봤다. 별말은 없었다. 무난했다.'), k: d >= 1 ? 'good' : d <= -0.3 ? 'bad' : 'mid' });
       if (d <= -0.3) { this.oc = this.outfitCase(o); if (this.oc) this.pre.push({ who: 'out', t: '갈아입을 시간은 없다. 오늘 하루를 이 차림으로 버텨야 한다. 불길하다.', win: false }); }
       // 첫 만남 자리의 돌발상황
       if (this.rnd() < T.evMeet) yield* this.eventBeat('meet');
@@ -564,7 +569,7 @@
       this.thread.push({ who: 'me', t: c3[i3].t });
       const d3 = this.apply(this.scoreAppt(c3[i3], this.P));
       this.thread.push(this.react(d3, 'chat'));
-      this.pre.push(...this.reveal(1, this.fm('{n}의 프로필/말투에서 읽은 것:')));
+      this.pre.push(...this.reveal(1, this.fm('{n}의 {r:readFrom}에서 읽은 것:')));
       this.thread = null;
       // 4 첫 데이트: 여기까지는 누구나 온다. 앞에서 쌓인 호감·분위기를 안고 간다.
       this.bestStage = Math.max(this.bestStage, 2);
@@ -574,7 +579,7 @@
       this.pre.push({ who: 'pass', t: this.fm(`첫 데이트 날이 왔다. 첫 만남과 톡에서 쌓인 분위기: ${mv.emo} ${mv.label}`) });
       if ((yield* this.dateFlow(1)) === 'early') return { success: true, early: true };
       // 5 애프터 잡기: 연락 방식도 첫 데이트 호감에 더해지고, 그다음 한 번만 판정한다(진짜 박살낸 판만 떨어진다)
-      const askIt = D.ASK.map((a) => ({ t: a.t, a, score: (P) => this.scoreAsk(a, P) })).concat([this.trapItem(this.pickR(D.ASK_TRAP))]);
+      const askIt = D.ASK.map((a) => ({ t: this.fm(a.t), a, score: (P) => this.scoreAsk(a, P) })).concat([this.trapItem(this.pickR(D.ASK_TRAP))]);
       const ai = yield* this.ask({ kind: 'ask', title: '애프터를 잡자', text: this.fm('집에 왔다. {n에게} 어떻게 연락할까?') }, askIt);
       if (askIt[ai].c) this.resolveTrap(askIt[ai].c, '애프터 연락');
       else {
@@ -652,6 +657,7 @@
       const vi = yield* this.ask({ kind: 'venue', title: `${dn}: 어디로 갈까?`, text: `날씨 ${this.weather.t}. 돈 능력치가 부족하면 계산할 때 곤란해질 수 있다. (내 돈 ${this.stats.money})` }, vs.map((v) => ({ t: `${v.emo} ${v.t}`, sub: `필요 돈 ${'💰'.repeat(Math.max(1, v.cost))}${v.cost === 0 ? '(무료)' : ''}`, v, score: (P) => { const r = this.scoreVenue(v, P); if (v.cost >= this.stats.money) r.d -= 0.6; return r; } })));
       const v = vs[vi];
       this.venue = v.id;
+      if (n === 1) this.venue1 = v.id;
       const dv = this.apply(this.scoreVenue(v, this.P));
       this.broke = v.cost >= this.stats.money && v.cost > 0;
       this.pre.push({ who: 'out', t: v.line });
@@ -672,7 +678,7 @@
         if (this.rnd() < T.evDate2b) yield* this.eventBeat('date');
       }
       const pays = D.PAY.map((p) => this.gateOpt({ t: p.t, p, score: (P) => this.scorePay(p, P) }, p.req, p.pers)).filter(Boolean).concat([this.trapItem(this.pickR(D.PAY_TRAP))].filter(Boolean));
-      const pi = yield* this.ask({ kind: 'pay', title: '계산의 순간', text: this.fm(`계산서가 도착했다. {n은} 지갑을 보는 듯 마는 듯하다.${this.broke ? ' (내 카드 사정이 불안하다…)' : ''}`) }, pays);
+      const pi = yield* this.ask({ kind: 'pay', title: '계산의 순간', text: this.fm(`${(D.PAYLINE && D.PAYLINE[this.venue]) || '계산서가 도착했다.'} {n은} 지갑을 보는 듯 마는 듯하다.${this.broke ? ' (내 카드 사정이 불안하다…)' : ''}`) }, pays);
       if (pays[pi].c) this.resolveTrap(pays[pi].c, '계산대');
       else {
         const pay = pays[pi].p;
