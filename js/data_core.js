@@ -120,7 +120,7 @@
   /* 코디 */
   D.OUTFITS = [
     { id: 'shirt', t: '셔츠에 슬랙스', form: 2, warm: 1, cool: 1, tag: 'clean', good: '단정한 인상이다. 무난하고 믿음이 간다.', bad: '"음… 회사 가세요?" 소리를 들을 뻔했다.' },
-    { id: 'suit', t: '풀 정장에 넥타이', form: 3, warm: 2, cool: 0, tag: 'formal', good: '정장 핏이 좋다. 마치 중요한 계약 자리 같다.', bad: '아무도 정장 입고 오라고 안 했다. 혼자 사회자가 됐다.' },
+    { id: 'suit', t: '위아래 풀 정장', form: 3, warm: 2, cool: 0, tag: 'formal', good: '정장 핏이 좋다. 마치 중요한 계약 자리 같다.', bad: '아무도 정장 입고 오라고 안 했다. 혼자 사회자가 됐다.' },
     { id: 'hood', t: '후드티에 청바지', form: 1, warm: 2, cool: 1, tag: 'casual', good: '편안한 인상이다. 부담 없이 웃을 수 있다.', bad: '무난하다 못해 동네 마트 차림이다.' },
     { id: 'track', t: '트레이닝복 세트', form: 0, warm: 1, cool: 1, tag: 'sporty', good: '활동적인 사람이라는 인상이다.', bad: '"방금 헬스장 나오셨어요?" 땀도 안 났는데.' },
     { id: 'hike', t: '등산복 풀세트', form: 0.2, warm: 2, cool: 1, tag: 'sporty', good: '준비된 사람이다. 진정한 산악인 포스.', bad: '산이 아닌 곳에서 등산복은 화려했다. 형광색이 눈을 찔렀다.' },
@@ -242,7 +242,7 @@
   };
   D.ROUTES.forEach((r) => (r.rescue = RESCUE[r.id]));
 
-  D.WEATHER = [{ id: 'sun', t: '맑음 ☀️' }, { id: 'rain', t: '비 ☔' }, { id: 'cold', t: '추움 🥶' }, { id: 'hot', t: '더움 🥵' }];
+  D.WEATHER = [{ id: 'sun', t: '맑음 ☀️' }, { id: 'rain', t: '비 ☔' }, { id: 'cold', t: '쌀쌀함 🥶' }, { id: 'hot', t: '때아닌 더위 🥵' }];
 
   /* 반응 */
   D.REACT = {

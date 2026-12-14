@@ -469,10 +469,10 @@
       const routeItems = D.ROUTES.map((r) => {
         const p = this.approachP(r);
         const mod = D.PERS[this.pers].route[r.id] || 0;
-        const tag = mod >= 0.06 ? '잘 맞음' : mod <= -0.1 ? '어려움' : '';
-        return { t: `${r.emo} ${r.t}`, sub: r.d, tag, tagc: tag === '어려움' ? 'hard' : '', r, score: () => p * 2 + (T[r.clues] / 4) * 0.8 };
+        const tag = mod >= 0.06 ? '내 성격에 잘 맞음' : mod <= -0.1 ? '내 성격엔 어려움' : '';
+        return { t: `${r.emo} ${r.t}`, sub: r.d, tag, tagc: tag === '내 성격엔 어려움' ? 'hard' : '', r, score: () => p * 2 + (T[r.clues] / 4) * 0.8 };
       });
-      const ri = yield* this.ask({ kind: 'route', title: '기회가 왔다. 어떻게 만날까?', text: `${this.weather.t}. 이번 기회에 쓸 방법을 고른다. 나랑 안 맞는 길이면 첫 만남부터 꼬인다.` }, routeItems);
+      const ri = yield* this.ask({ kind: 'route', title: '기회가 왔다. 어떻게 만날까?', text: `오늘 날씨는 ${this.weather.t}. 이번 기회에 쓸 방법을 고른다. 꼬리표는 처음에 고른 내 성격 기준이다. 성격에 안 맞는 길이면 첫 만남부터 꼬인다.` }, routeItems);
       this.route = D.ROUTES[ri];
       // 이상형 4·5점: 만남 자체가 꼬일 수 있다(3점 이하는 매 기회 첫 데이트까지 반드시 간다)
       if (this.lookMissP() > 0 && this.rnd() < this.lookMissP()) {
