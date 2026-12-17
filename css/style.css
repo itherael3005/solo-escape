@@ -86,3 +86,60 @@ h2 { font-size: 19px; margin: 6px 0 8px; }
 .dlt.up { background: #ffe0ea; color: #d6336c; } .dlt.dn { background: #e3e8ee; color: #44546a; }
 .ideal { display: grid; grid-template-columns: 1fr; gap: 6px; }
 .ideal .pc { text-align: left; }
+/* 1217: 그림 중심 화면 — 첫 화면(tmode)과 고르는 장면(play). 위는 픽셀 무대, 글은 말풍선·글 상자, 단추는 아래 */
+#app.tmode, #app.play { padding: 0 0 calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.pixhost { position: absolute; inset: 0; line-height: 0; }
+canvas.stagecv { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+.tstage, .stage { position: relative; flex: 0 0 auto; overflow: hidden; background: #bfe3ff; border-bottom: 4px solid #3a2b33; }
+.tstage { height: 62vh; height: 62svh; min-height: 330px; }
+.tlogo { position: absolute; left: 0; right: 0; top: 7%; text-align: center; color: #fff; text-shadow: 3px 0 #3a2b33, -3px 0 #3a2b33, 0 3px #3a2b33, 0 -3px #3a2b33, 3px 3px #3a2b33, -3px -3px #3a2b33, 3px -3px #3a2b33, -3px 3px #3a2b33, 0 6px 0 #c2456f; }
+.tlogo .tl1 { display: block; font-size: 34px; text-shadow: none; }
+.tlogo b { display: block; font-size: 50px; letter-spacing: 2px; line-height: 1.15; }
+.tlogo small { font-size: 15px; font-weight: 700; }
+.trecord { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); white-space: nowrap; background: rgba(42, 30, 34, .78); color: #fff7e8; font-size: 12.5px; padding: 4px 12px; border-radius: 12px; }
+.tline { margin: 12px 14px 0; background: #2a1e22; color: #fff7e8; border-radius: 12px; padding: 10px 14px; font-size: 14.5px; line-height: 1.55; text-align: center; }
+.tchoices, .pchoices { margin-top: auto; padding: 10px 12px 0; }
+.tchoices .btn { min-height: 52px; font-weight: 700; }
+
+.stage { height: 52vh; height: 52svh; min-height: 300px; }
+.stage.ev { border-bottom-color: #ff6b9b; }
+.hud { position: absolute; left: 0; right: 0; top: 0; padding: 6px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; background: linear-gradient(rgba(42, 30, 34, .55), rgba(42, 30, 34, 0)); }
+.hhead { color: #fff; font-size: 13px; font-weight: 800; text-shadow: 0 1px 2px #000; margin-right: 4px; }
+.hud .stats { margin: 0; gap: 3px; }
+.hud .chip { background: rgba(255, 255, 255, .88); border: 0; padding: 1px 6px; font-size: 11px; }
+.hmood { display: inline-flex; align-items: center; gap: 4px; background: rgba(255, 255, 255, .9); border-radius: 10px; padding: 1px 7px; font-size: 11.5px; }
+.hmood small { color: #8a6a76; font-size: 10px; }
+.hmood .mbar i { width: 9px; height: 6px; }
+.hmood.lv0 .mbar i.on { background: #6fa8dc; } .hmood.lv1 .mbar i.on { background: #8fb0c9; } .hmood.lv2 .mbar i.on { background: #e0a050; }
+.ntag { position: absolute; right: 8px; bottom: 6px; background: rgba(255, 255, 255, .92); border: 2px solid #3a2b33; border-radius: 10px; padding: 2px 8px; font-size: 12.5px; }
+.bubble { position: absolute; max-width: 56%; background: #fff; color: #2a1e22; border: 2px solid #2a1e22; border-radius: 14px; padding: 7px 10px; font-size: 13.5px; line-height: 1.45; box-shadow: 0 3px 0 rgba(42, 30, 34, .25); }
+.bubble::after { content: ''; position: absolute; bottom: -9px; width: 12px; height: 12px; background: inherit; border-right: 2px solid #2a1e22; border-bottom: 2px solid #2a1e22; transform: rotate(45deg) skew(8deg, 8deg); }
+.bubble.r::after { right: var(--tail, 30px); }
+.bubble.c::after { left: calc(50% - 6px); }
+.bubble.say.good { background: #fff0f5; border-color: #d6336c; } .bubble.say.good::after { border-color: #d6336c; }
+.bubble.say.bad { background: #eef2f6; }
+.bubble.think { background: #f6efff; color: #4a2d7a; font-style: italic; border-style: dashed; border-color: #9b6bff; }
+.bubble.think::after { left: var(--tail, 30px); width: 8px; height: 8px; bottom: -12px; border: 2px dashed #9b6bff; border-radius: 50%; transform: none; }
+.talk { flex: 1 1 auto; overflow-y: auto; padding: 8px 12px 0; -webkit-overflow-scrolling: touch; }
+.talk .pre { margin-bottom: 6px; }
+.talk .pre div { padding: 5px 9px; margin: 3px 0; font-size: 13px; line-height: 1.45; }
+.tbox { background: #2a1e22; color: #fff7e8; border-radius: 12px; padding: 9px 12px; border: 3px solid #5a4450; }
+.tbox.event { border-color: #ff6b9b; }
+.tbox .ttl { font-weight: 800; font-size: 15px; color: #ffd6e3; margin-bottom: 2px; }
+.tbox .temo { margin-right: 6px; }
+.tbox .txt { font-size: 14.5px; line-height: 1.55; margin: 2px 0 2px; }
+.tbox .monol { background: rgba(246, 239, 255, .14); color: #e6d6ff; }
+.tbox .chat { max-height: none; margin: 6px 0 4px; }
+.tbox .tipbox { color: #3a2b33; margin: 6px 0 2px; }
+.pchoices { gap: 6px; padding-top: 8px; }
+.pchoices .btn { padding: 10px 12px; min-height: 48px; font-size: 15px; box-shadow: 0 3px 0 #c2456f; }
+.pchoices .btn.lock { box-shadow: none; }.notes { position: absolute; left: 8px; right: 8px; top: 70px; overflow-y: auto; }
+.notes .pre { margin: 0; }
+.notes .pre div { background: rgba(255, 255, 255, .93); padding: 4px 9px; margin: 0 0 4px; font-size: 12.5px; line-height: 1.4; box-shadow: 0 2px 0 rgba(42, 30, 34, .18); }
+.notes .pre .clue { background: rgba(255, 246, 214, .96); }
+.notes .pre .out.win, .notes .pre .pass { background: rgba(239, 250, 241, .96); }
+.notes .pre .out.lose { background: rgba(255, 240, 238, .96); }
+.tbox .chat { max-height: 210px; overflow-y: auto; }.tbox .chat { color: #2a1e22; }
+/* 1217 2차: 첫 화면 무대가 남는 높이를 다 채워 설명 상자와 단추 사이 빈 띠를 없앤다 */
+#app.tmode .tstage { flex: 1 0 auto; height: auto; min-height: 330px; }
+.tchoices { margin-top: 0; }

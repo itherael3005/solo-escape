@@ -26,22 +26,24 @@
     eng = null; S.PIX.stop();
     const saved = loadRun();
     const nTips = meta.tips.length;
+    // 1217: 위쪽 절반 이상은 움직이는 픽셀 그림(길 위의 짝들 사이에 혼자 선 나), 제목은 그림 위에, 단추는 엄지가 닿는 아래쪽에
+    $app.className = 'tmode';
     $app.innerHTML = `
-      <div class="card" style="text-align:center;margin-top:14px">
-        <p class="big">💘🙈</p>
-        <h1>모솔 탈출</h1>
-        <p class="sub">(가제) 25살 모태솔로, 28살 봄까지 연애를 시작하라.<br>기회는 6개월에 한 번, 모두 6번.</p>
-        <p class="sub">이제까지 ${meta.plays}판 · 탈출 ${meta.wins}번 · 깨달음 ${nTips}개</p>
+      <div class="tstage"><div class="pixhost" id="tpix"></div>
+        <div class="tlogo"><span class="tl1">💘🙈</span><b>모솔 탈출</b><small>(가제)</small></div>
+        <div class="trecord">이제까지 ${meta.plays}판 · 탈출 ${meta.wins}번 · 깨달음 ${nTips}개</div>
       </div>
-      <div class="choices">
+      <div class="tline">25살 모태솔로, 28살 봄까지 연애를 시작하라.<br>기회는 6개월에 한 번, 모두 6번.</div>
+      <div class="choices tchoices">
         <button class="btn center" id="b-new">새로 시작하기</button>
         ${saved ? `<button class="btn alt center" id="b-cont">이어 하기 (${saved.chance || 1}번째 기회 · ${saved.picks.length}번 누름)</button>` : ''}
         <button class="btn ghost center" id="b-dex">📖 도감 (차인 유형 · 엔딩 · 민망)</button>
         ${meta.seenOpening ? '<button class="btn ghost center" id="b-op">🎬 오프닝 다시 보기</button>' : ''}
       </div>`;
+    S.PIX.title(document.getElementById('tpix'));
     document.getElementById('b-new').onclick = create;
     const bo = document.getElementById('b-op');
-    if (bo) bo.onclick = () => S.PIX.opening($app, { gender: setup.gender || 'f', pers: setup.pers || 'shy' }, title);
+    if (bo) bo.onclick = () => { $app.className = ''; S.PIX.opening($app, { gender: setup.gender || 'f', pers: setup.pers || 'shy' }, title); };
     document.getElementById('b-dex').onclick = () => dex('fail');
     const bc = document.getElementById('b-cont');
     if (bc) bc.onclick = () => { newEngine(saved, true); };
@@ -49,6 +51,7 @@
 
   /* ---------- 성격·성별 정하기 ---------- */
   function create() {
+    S.PIX.stop(); $app.className = '';
     const keys = Object.keys(D.PERS);
     $app.innerHTML = `
       <div class="card"><h2>나는 누구인가</h2>
@@ -112,7 +115,9 @@
     if (!sc) { title(); return; }
     if (sc.kind === 'fail' || sc.kind === 'end') mergeRec();
     if (sc.kind === 'end') { try { localStorage.removeItem(KRUN); } catch (e) {} run = null; if (sc.win) meta.wins++; saveMeta(); }
-    let h = `<div class="bar"><span>${esc(sc.head)}</span><span class="aff"></span></div>${statsHtml(sc.stats)}<div class="pixwrap" id="pix"></div>`;
+    if (sc.kind !== 'fail' && sc.kind !== 'end') { renderPlay(sc); return; }
+    $app.className = '';
+    let h =`<div class="bar"><span>${esc(sc.head)}</span><span class="aff"></span></div>${statsHtml(sc.stats)}<div class="pixwrap" id="pix"></div>`;
     h += partnerHtml(sc.partner);
     h += preHtml(sc.pre);
     if (sc.kind === 'fail' || sc.kind === 'end') {
@@ -145,9 +150,57 @@
         const hm = document.getElementById('b-home'); if (hm) hm.onclick = title;
   }
 
+  /* ---------- 1217: 고르는 장면(만남·코디·톡·사건 등)은 그림 무대 + 말풍선 + 아래 단추 ----------
+     글은 하나도 빼지 않고 자리만 옮긴다: 상대 반응 마지막 줄 → 상대 머리 위 말풍선, 속마음 마지막 줄 → 내 머리 위 생각 풍선,
+     나머지 줄(단서·결과·통과)은 무대 하늘 자리의 쪽지로, 장면 글은 무대 아래 글 상자에, 선택지는 화면 아래쪽에. */
+  function choiceBtn(sc, c, i) { return `<button class="btn ${c.lock ? 'lock' : ''}" data-i="${i}" ${c.lock ? 'disabled' : ''}>${c.emo ? esc(c.emo) + ' ' : ''}${esc(c.t)}${c.tag ? `<span class="tag ${c.tagc || (c.tag === '어려움' ? 'hard' : '')}">${esc(c.tag)}</span>` : ''}${c.sub ? `<span class="s">${esc(c.sub)}</span>` : ''}</button>`; }
+  function renderPlay(sc) {
+    $app.className = 'play';
+    const pre = sc.pre || [];
+    let iSay = -1, iThink = -1;
+    pre.forEach((p, i) => { if (p.who === 'react' || p.who === 'them') iSay = i; if (p.who === 'mono') iThink = i; });
+    const say = iSay >= 0 ? pre[iSay] : null, think = iThink >= 0 ? pre[iThink] : null;
+    const rest = pre.filter((p, i) => i !== iSay && i !== iThink);
+    const mood = sc.mood ? `<div class="hmood lv${sc.mood.lv}" title="${esc(sc.mood.label)}">${sc.mood.emo} <b>${esc(sc.mood.label)}</b> <span class="mbar">${[0, 1, 2, 3, 4].map((i) => `<i class="${i <= sc.mood.lv ? 'on' : ''}"></i>`).join('')}</span><small>${sc.mood.stage === 'pre' ? MOODSTAGE.pre : (MOODSTAGE[sc.mood.stage] || '') + ' 앞'}</small></div>` : '';
+    let h = `<div class="stage ${sc.kind === 'event' ? 'ev' : ''}"><div class="pixhost" id="pix"></div>
+      <div class="hud"><span class="hhead">${esc(sc.head)}</span><span class="aff"></span>${statsHtml(sc.stats)}${mood}</div>
+      ${rest.length ? `<div class="notes" id="notes">${preHtml(rest)}</div>` : ''}
+      ${sc.partner ? `<div class="ntag">${sc.partner.emo} <b>${esc(sc.partner.name)}</b> · ${esc(sc.partner.job)}</div>` : ''}
+      ${say ? `<div class="bubble say ${say.k || ''}" id="b-say">${esc(say.t)}${dHtml(say.d)}</div>` : ''}
+      ${think ? `<div class="bubble think" id="b-think">💭 ${esc(think.t)}${dHtml(think.d)}</div>` : ''}
+    </div>`;
+    h += `<div class="talk" id="talk"><div class="tbox ${sc.kind === 'event' ? 'event' : ''}"><div class="ttl">${sc.emo ? `<span class="temo">${sc.emo}</span>` : ''}${esc(sc.title)}</div>${threadHtml(sc.thread)}${sc.text ? `<p class="txt">${esc(sc.text)}</p>` : ''}${sc.mono ? `<p class="monol">💭 ${esc(sc.mono)}</p>` : ''}`;
+    if (sc.kind === 'route' && meta.tips.length) {
+      const tl = meta.tips.slice(-3).map((k) => (D.FAIL[k] ? D.FAIL[k].tip : D.EV_TIP));
+      h += `<div class="tipbox">💡 지난 깨달음<br>· ${tl.map(esc).join('<br>· ')}</div>`;
+    }
+    h += '</div></div>';
+    h += '<div class="choices pchoices" id="pch">' + sc.choices.map((c, i) => choiceBtn(sc, c, i)).join('') + '</div>';
+    $app.innerHTML = h;
+    const lastR = pre.slice().reverse().find((p) => p.k === 'good' || p.k === 'bad');
+    const g = S.PIX.stage(document.getElementById('pix'), { look: sc.look, kind: sc.kind, evId: sc.evId, fam: sc.fam, chain: sc.chain || 1, mood: sc.mood ? sc.mood.lv : null, react: lastR ? lastR.k : null, win: sc.win });
+    // 말풍선 자리: 머리 위에 꼬리가 오도록. 두 풍선이 겹치면 생각 풍선을 위로 올린다.
+    const st = $app.querySelector('.stage'), sh = st.clientHeight, sw = st.clientWidth;
+    const hasYou = !!(sc.look && sc.look.partner);
+    const bs = document.getElementById('b-say'), bt = document.getElementById('b-think');
+    const headY = sh * g.headTop;
+    if (bs) { bs.style.bottom = (sh - headY + 6) + 'px'; if (hasYou) { bs.style.right = '3%'; bs.style.setProperty('--tail', Math.round(sw * (1 - g.youX) - sw * 0.03 - 10) + 'px'); bs.classList.add('r'); } else { bs.style.left = '50%'; bs.style.transform = 'translateX(-50%)'; bs.classList.add('c'); } }
+    if (bt) {
+      bt.style.left = '3%'; bt.style.setProperty('--tail', Math.round(sw * (hasYou ? g.meX : g.soloX) - sw * 0.03 - 8) + 'px');
+      bt.style.bottom = (sh - headY + 6) + 'px';
+      if (bs) { const a = bs.getBoundingClientRect(), b = bt.getBoundingClientRect(); if (a.left < b.right && b.left < a.right) bt.style.bottom = (sh - headY + 6 + a.height + 8) + 'px'; }
+    }
+    // 쪽지(단서·결과)는 HUD 아래부터 풍선 위까지. 넘치면 쪽지 안에서 굴린다.
+    const nt = document.getElementById('notes');
+    if (nt) { const hud = $app.querySelector('.hud'); nt.style.top = (hud.offsetHeight + 2) + 'px'; let lim = headY - 10; [bs, bt].forEach((b) => { if (b && b.offsetTop > 0) lim = Math.min(lim, b.offsetTop - 6); }); nt.style.maxHeight = Math.max(70, lim - hud.offsetHeight - 2) + 'px'; }
+    const ch = document.getElementById('chat'); if (ch) ch.scrollTop = ch.scrollHeight;
+    window.scrollTo(0, 0);
+    $app.querySelectorAll('[data-i]:not([disabled])').forEach((b) => (b.onclick = () => { const i = +b.dataset.i; eng.pick(i); if (run) { run.picks.push(i); run.chance = eng.chance; saveRun(); } render(); }));
+  }
+
   /* ---------- 도감 ---------- */
   function dex(tab, fromEnd) {
-    S.PIX.stop();
+    S.PIX.stop(); $app.className = '';
     let h = `<div class="tabs"><button class="btn ${tab === 'fail' ? '' : 'alt'}" data-t="fail">차인 유형</button><button class="btn ${tab === 'end' ? '' : 'alt'}" data-t="end">엔딩</button><button class="btn ${tab === 'ev' ? '' : 'alt'}" data-t="ev">민망 도감</button></div>`;
     if (tab === 'fail') {
       const keys = Object.keys(D.FAIL).concat(['friend']);

@@ -249,5 +249,44 @@
     show();
   }
 
-  S.PIX = { scene: (el, spec) => mountCanvas(el, sceneDraw(spec)), opening, stop, OPEN_N: OPEN.length, EVANIM, reduce };
+  /* ---------- 1217: 세로로 큰 무대 ----------
+     128x48 장면을 그대로 그린 뒤 가운데 84칸만 잘라 크게 보인다. 위쪽은 맨 윗줄(하늘·벽)을, 아래쪽은 맨 아랫줄(바닥)을 늘려 채운다.
+     말풍선 자리를 잡도록 사람 머리 위치(무대 높이 대비 비율)와 두 사람의 가로 위치를 돌려준다. */
+  const SX0 = 22, SW = 84, FLOOR_X = 6;
+  function mountStage(el, draw48) {
+    const box = el.getBoundingClientRect();
+    const SH = Math.max(56, Math.round(SW * (box.height || 300) / (box.width || 300)));
+    const yoff = SH - H - FLOOR_X;
+    const off = document.createElement('canvas'); off.width = W; off.height = H;
+    const octx = off.getContext('2d'); octx.imageSmoothingEnabled = false;
+    const cv = mountCanvas(el, function (c, t) {
+      draw48(octx, t);
+      c.imageSmoothingEnabled = false;
+      c.drawImage(off, SX0, 0, SW, 1, 0, 0, SW, yoff);
+      c.drawImage(off, SX0, 0, SW, H, 0, yoff, SW, H);
+      c.drawImage(off, SX0, H - 1, SW, 1, 0, yoff + H, SW, FLOOR_X);
+    });
+    cv.width = SW; cv.height = SH; cv.className = 'pix stagecv';
+    const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false; if (cur) { cur.ctx = ctx; cur.draw(ctx, reduce ? 0 : 1); }
+    const headTop = (yoff + BASE - 22) / SH; // 머리 꼭대기 바로 위
+    return { headTop, meX: (36 + 3.5 - SX0) / SW, youX: (84 + 3.5 - SX0) / SW, soloX: (60 + 3.5 - SX0) / SW };
+  }
+  /* 첫 화면 그림: 길 위 짝들 사이에 혼자 선 나. 하트가 둥둥 떠다닌다. */
+  function titleDraw(c, t) {
+    bg(c, 'r:hunt', t);
+    const cx = 120 - ((t / 26) % 150);
+    person(c, cx, t, { hair: '#3d2a1e', top: '#ff8a3a', bot: '#3a4a6b', long: true, pose: 'idle', face: 'happy', seed: 300 });
+    person(c, cx + 10, t, { hair: '#202020', top: '#6bd1ff', bot: '#30343e', pose: 'idle', face: 'happy', seed: 900 });
+    heart(c, cx + 6, 12 + (Math.floor(t / 300) % 2), PINK);
+    const k = (t / 34) % 170;
+    person(c, -14 + k, t, { hair: '#151515', top: '#8a5cc8', bot: '#2b2b2b', pose: 'idle', face: 'happy', seed: 500 });
+    person(c, -4 + k, t, { hair: '#6a3d1e', top: '#ffd23a', bot: '#8a8a8a', long: true, pose: 'idle', face: 'happy', seed: 1300 });
+    heart(c, k - 8, 14 + (Math.floor(t / 300) % 2), PINK);
+    const sad = Math.floor(t / 2600) % 2;
+    person(c, 60, t, { hair: HAIR.shy, top: PTOP.shy, bot: '#3a3f55', pose: sad ? 'slump' : 'idle', face: sad ? 'sad' : 'neutral' });
+    if (!sad) qmark(c, 62, 14);
+    else { const d = Math.floor(t / 250) % 6; R(c, 70 + d, 20 - d, 3 + (d >> 1), 2, '#d8e4f0'); }
+  }
+
+  S.PIX = { scene: (el, spec) => mountCanvas(el, sceneDraw(spec)), stage: (el, spec) => mountStage(el, sceneDraw(spec)), title: (el) => mountStage(el, titleDraw), opening, stop, OPEN_N: OPEN.length, EVANIM, reduce };
 })();
